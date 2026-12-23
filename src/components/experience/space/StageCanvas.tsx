@@ -102,6 +102,8 @@ export function StageCanvas({
 
   useLayoutEffect(() => {
     if (!canvas.current || size.width <= 0 || size.height <= 0) return;
+    // Only the latest setup may draw: a newer one, or leaving the page, cancels this.
+    let cancelled = false;
     const current = (root.current ??= createRoot(canvas.current));
     current
       .configure({
@@ -113,15 +115,18 @@ export function StageCanvas({
         onCreated,
       })
       .then(() => {
-        // The page may have moved on while the renderer was starting.
-        if (root.current !== current) return;
+        if (cancelled) return;
         current.render(
           <SceneBoundary onError={setError}>{children}</SceneBoundary>,
         );
       })
-      .catch((reason: unknown) =>
-        setError(reason instanceof Error ? reason : new Error(String(reason))),
-      );
+      .catch((reason: unknown) => {
+        if (cancelled) return;
+        setError(reason instanceof Error ? reason : new Error(String(reason)));
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [size, maxDpr, onCreated, children]);
 
   useEffect(
