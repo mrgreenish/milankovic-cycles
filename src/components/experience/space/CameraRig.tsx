@@ -86,8 +86,12 @@ function computePoses(
   poses.direction.look.set(0, -0.4, 0);
   fitted(poses.direction.position.set(0, 8.5, 10.5), frame, freeAspect, 1.1);
 
-  poses.timeline.look.set(0, 0, 0);
+  // The clock holds Earth at the right end of the orbit. Beside the text, that is
+  // where the climate globe and its caption are, so the camera steps aside.
+  const aside = frame.shift > 0.01 ? SEMI_MAJOR_AXIS * 0.42 : 0;
+  poses.timeline.look.set(aside, 0, 0);
   fitted(poses.timeline.position.set(0, 12.5, 7), frame, freeAspect, 0.88);
+  poses.timeline.position.x += aside;
 
   poses.combined.look.set(0, -0.3, 0);
   fitted(poses.combined.position.set(0, 7.2, 11.2), frame, freeAspect, 1.0);

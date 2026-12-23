@@ -4,11 +4,17 @@ The shared Tour/Lab scene now renders a textured Earth and animated Sun. The UI,
 
 ## Rendering
 
-- Earth: satellite color, packed terrain normals/ocean mask, sun-relative day/night shading, ocean highlights, modern city lights, cloud shadows, and a thin twilight atmosphere.
-- Weather: a separate cloud shell with slow differential drift and bounded noise distortion. This is illustrative weather, not a live feed or a climate simulation.
-- Sun: animated granulation, darker active regions, limb darkening, a local corona, and lightweight prominence ribbons. Sparse deterministic stars add depth.
+- Earth: one shader pass draws the surface, the clouds and the haze. It uses the satellite color map, packed terrain normals and ocean mask, a Sun reflection broken up by waves, and modern city lights with a glow around the big cities. Pixels skip the maps they cannot show: city lights by day, cloud shadows by night.
+- Air: the same scattering formula colours the haze, the blue rim and the red band at sunset. The layer is drawn thicker than the real one so it can be seen.
+- Weather: the clouds sit above the ground, with their own shadows and shading, slow differential drift and bounded noise distortion. This is illustrative weather, not a live feed or a climate simulation. Lightning now and then lights up thick cloud on the night side.
+- Northern and southern lights: curtains around the magnetic poles, visible only where it is night.
+- Sun: animated granulation, darker active regions, limb darkening, a wide corona with streamers, and lightweight prominence ribbons.
+- Sky: about 90 bright stars in their real places, 2,600 invented faint ones and the Milky Way, all placed by `space/sky.ts`. The Milky Way never changes, so it is painted once into a 2048×366 texture; each frame only adds the finest detail. The sky stays as it is today when the clock runs; it does not follow the wobble of the axis.
+- The sunlight map fades out the aurora and the drifting dust, because it is a chart.
 - Local mipmapped KTX2 textures with WebP fallbacks. A per-renderer reference-counted cache shares maps, retains the current bundle during upgrades, and disposes replaced GPU resources. No third-party imagery requests occur in the browser.
-- No full-screen postprocessing, shadow maps, volumetric raymarching, or new runtime dependencies. Animation updates shader uniforms and object transforms outside React rendering.
+- No full-screen postprocessing, shadow maps, volumetric raymarching, or new runtime dependencies. Panels over the scene use a dense colour instead of `backdrop-filter`, which would blur the canvas again for every frame. Animation updates shader uniforms and object transforms outside React rendering.
+
+`space/StageCanvas.tsx` replaces the `<Canvas>` of React Three Fiber. It registers only the three.js classes the scene uses, so the rest stays out of the bundle. A new JSX element in the scene, such as `<torusGeometry>`, must be added to its `extend` call. `space/useWarmScene.ts` uploads the maps one per frame and compiles the shaders in the background before the scene is shown.
 
 Source credits, geographic limitations, and the reproducible texture pipeline are documented in [the texture README](../public/textures/space/README.md).
 
@@ -16,15 +22,33 @@ Source credits, geographic limitations, and the reproducible texture pipeline ar
 
 | Tier | Maximum DPR | Render cap | Surface maps | Decorative detail |
 | --- | ---: | ---: | --- | --- |
-| Low | 1 | 30 fps | 1K | Fewer sphere segments; no prominences, cloud shadow, or terrain perturbation |
-| Medium | 1.25 | 60 fps | 2K | Terrain detail, cloud shadow, one prominence |
-| High | 1.5 | 60 fps | 2K; 4K day map only in close-up | More sphere segments, cirrus detail, three prominences |
+| Low | 1 | 30 fps | 1K | Fewer sphere segments and stars; no prominences, cloud shadow, terrain relief, aurora, Milky Way or dust |
+| Medium | 1.25 | 30 fps | 2K | Terrain relief, cloud shadow, aurora, one prominence |
+| Balanced | 1.5 | 30 fps | 2K; 4K day map only in close-up | Same picture as high |
+| High | 1.5 | 60 fps, 30 when idle | 2K; 4K day map only in close-up | More sphere segments, three prominences |
 
-The scene starts at medium. Two-second sampling windows downgrade after sustained pressure and upgrade only after sustained headroom, with warm-up periods and limited upward probes. Resolution remains consistent when controls or views change. Rendering pauses when the canvas is offscreen or the document is hidden; animation deltas are clamped on resume.
+Desktop-class devices start at high and the rest at medium. Two-second sampling windows downgrade after sustained pressure and upgrade only after sustained headroom, with warm-up periods and limited upward probes. Resolution remains consistent when controls or views change. Rendering pauses when the canvas is offscreen or the document is hidden; animation deltas are clamped on resume.
 
 The existing poster stays visible until a textured frame has rendered. Reduced motion uses the poster. Unsupported WebGL, shader/context failure, or failure of both texture formats also leaves the poster and controls usable. Failure of an optional higher-resolution bundle retains the working textures.
 
 ## Production measurements
+
+### December 23, 2026: before and after the realism update
+
+Both production builds ran in turn in the same Chrome with ANGLE Metal, starting from commit `0d117c8`. GPU time is a `EXT_disjoint_timer_query` reading at 2560×1440, high tier. It is the fastest tenth of the frames, the best of three rounds, because the GPU changes its clock speed and the median moves with it.
+
+| Measure | Before | After |
+| --- | ---: | ---: |
+| Scene JavaScript, gzipped | 284 KB | 237 KB |
+| GPU time per frame, title view | 0.87 ms | 0.96 ms |
+| GPU time per frame, clock | 0.55 ms | 0.68 ms |
+| GPU time per frame, 412×915 phone emulation, medium tier | 0.17 ms | 0.25 ms |
+| CPU of the browser's GPU process, clock playing | 20.0% | 15.0% |
+| Main thread, clock playing | 17.2% | 18.9% |
+
+The richer scene costs about 0.1 ms more GPU time per frame, out of 16.7 ms at 60 fps. The main-thread difference is within the noise of the runs. No physical phone was measured.
+
+### September 5, 2026
 
 Captured September 5, 2026 against `next start`, Chrome 152.0.7977.76, ANGLE Metal, Apple M1 Pro, Darwin 25.6.0. Each view warmed up for 16 seconds and then ran for 30 seconds, sampled in fifteen two-second windows. Other graphics test sessions were closed during profiling.
 

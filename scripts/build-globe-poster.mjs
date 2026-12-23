@@ -54,28 +54,40 @@ const { data, info } = await sharp(frame)
   .raw()
   .toBuffer({ resolveWithObject: true });
 
-// The solid disc is the Earth; clouds and atmosphere fade out beyond it.
-let minX = info.width, maxX = 0, minY = info.height, maxY = 0;
-for (let y = 0; y < info.height; y += 1) {
-  for (let x = 0; x < info.width; x += 1) {
-    if (data[(y * info.width + x) * 4 + 3] < 250) continue;
-    if (x < minX) minX = x;
-    if (x > maxX) maxX = x;
-    if (y < minY) minY = y;
-    if (y > maxY) maxY = y;
+// The solid disc is the Earth; the air around it is always a little see-through.
+// Bright stars can be solid too, so look for the longest unbroken run of solid
+// pixels in each direction: that is the disc's diameter.
+function longestRun(lines, length, solid) {
+  let best = { size: 0, middle: 0 };
+  for (let line = 0; line < lines; line += 1) {
+    let start = -1;
+    for (let at = 0; at <= length; at += 1) {
+      const filled = at < length && solid(line, at);
+      if (filled && start < 0) start = at;
+      if (!filled && start >= 0) {
+        if (at - start > best.size) best = { size: at - start, middle: (start + at - 1) / 2 };
+        start = -1;
+      }
+    }
   }
+  return best;
 }
-const cx = (minX + maxX) / 2;
-const cy = (minY + maxY) / 2;
-const radius = (maxX - minX + (maxY - minY)) / 4;
-// Keep the atmosphere glow (it ends near 1.04 R) and drop everything past it,
-// including stars, which the live scene draws on its own.
-const keep = radius * 1.07;
+const solidAt = (x, y) => data[(y * info.width + x) * 4 + 3] >= 250;
+const across = longestRun(info.height, info.width, (y, x) => solidAt(x, y));
+const down = longestRun(info.width, info.height, (x, y) => solidAt(x, y));
+const cx = across.middle;
+const cy = down.middle;
+const radius = (across.size + down.size) / 4;
+if (Math.abs(across.size - down.size) > radius * 0.02)
+  throw new Error(`The globe is not round: ${across.size} by ${down.size} pixels.`);
+// Keep the atmosphere glow (it has faded out by 1.05 R) and drop everything past
+// it, including stars, which the live scene draws on its own.
+const keep = radius * 1.1;
 const side = Math.round(keep * 2);
 const left = Math.round(cx - keep);
 const top = Math.round(cy - keep);
 const mask = Buffer.from(
-  `<svg xmlns="http://www.w3.org/2000/svg" width="${side}" height="${side}"><defs><radialGradient id="g" cx="50%" cy="50%" r="50%"><stop offset="0.93" stop-color="#fff"/><stop offset="1" stop-color="#000"/></radialGradient></defs><rect width="${side}" height="${side}" fill="url(#g)"/></svg>`,
+  `<svg xmlns="http://www.w3.org/2000/svg" width="${side}" height="${side}"><defs><radialGradient id="g" cx="50%" cy="50%" r="50%"><stop offset="0.95" stop-color="#fff"/><stop offset="1" stop-color="#000"/></radialGradient></defs><rect width="${side}" height="${side}" fill="url(#g)"/></svg>`,
 );
 const square = await sharp(frame)
   .extract({ left, top, width: side, height: side })
@@ -88,7 +100,7 @@ for (const width of WIDTHS) {
   const name = `globe-poster-${width}.webp`;
   const buffer = await sharp(square)
     .resize(width, width)
-    .webp({ quality: 80, alphaQuality: 90, effort: 6, smartSubsample: true })
+    .webp({ quality: 66, alphaQuality: 80, effort: 6, smartSubsample: true })
     .toBuffer();
   await writeFile(resolve(out, name), buffer);
   files.push({ name, width, bytes: buffer.length });

@@ -17,6 +17,7 @@ import { createLabelProjection } from "./labelProjection";
 import type { Ui } from "@/i18n/ui";
 import { bodyOrientation } from "./orientation";
 import { ParamLine } from "./ParamLine";
+import { animationTime, useAmbientTime } from "./SceneRuntime";
 import {
   FOCUSES,
   SEMI_MAJOR_AXIS,
@@ -137,6 +138,7 @@ const scratch = {
 
 function SunRay({ index, count }: { index: number; count: number }) {
   const offset = (index / (count - 1) - 0.5) * 1.8;
+  const ambient = useAmbientTime();
   return (
     <ParamLine
       kind="segment"
@@ -161,6 +163,8 @@ function SunRay({ index, count }: { index: number; count: number }) {
           0,
         );
         u.uGradient.value = 1;
+        // Neighbouring rays run a little out of step.
+        u.uFlow.value = animationTime(ambient.current) * 0.45 + index * 0.37;
         u.uOpacity.value = blend(frame, { tilt: 0.5, idea: 0.12 });
       }}
     />
@@ -367,6 +371,11 @@ export function OrbitScene({
         update={(u, f) => {
           const b = a * Math.sqrt(1 - f.e * f.e);
           u.uP.value.set(a, b, a * f.e, 0);
+          // Earth's place on the ring, as the ring's own parameter: the glow
+          // trails behind it while it travels.
+          u.uHead.value =
+            Math.atan2(f.earthLocal.z / b, (f.earthLocal.x + a * f.e) / a) / (2 * Math.PI);
+          u.uTrail.value = f.travel;
           u.uOpacity.value = blend(f, {
             hero: 0,
             idea: 0.12,
@@ -507,7 +516,15 @@ export function OrbitScene({
       </Label>
       <Label
         weight={{ shape: 1 }}
-        place={(f, out) => out.copy(f.earthLocal).add(scratch.b.set(0, 0, -(f.radius + 0.5)))}
+        place={(f, out) => {
+          // On the outside of the orbit: above Earth on the far half and below it
+          // on the near half, clear of the labels at the closest and farthest points.
+          const near = Math.min(1, Math.max(-1, f.earthLocal.z));
+          const side = Math.sign(f.earthLocal.x) * Math.sqrt(1 - near * near);
+          out
+            .copy(f.earthLocal)
+            .add(scratch.b.set(side * (f.radius + 1), 0, near * (f.radius + 0.5)));
+        }}
       >
         <span ref={live} />
       </Label>
