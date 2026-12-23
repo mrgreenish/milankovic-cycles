@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
-import { Canvas, useFrame } from "@react-three/fiber";
+import { useFrame, type RootState } from "@react-three/fiber";
 import type { Group } from "three";
 import { displayEccentricity } from "@/lib/orbital/geometry";
 import { PRESENT_PARAMETERS } from "@/lib/orbital/insolation";
@@ -28,8 +28,11 @@ import {
   useGraphicsQuality,
   wakeScene,
 } from "./space/SceneRuntime";
+import { DriftingDust } from "./space/DriftingDust";
+import { StageCanvas } from "./space/StageCanvas";
 import { StarField } from "./space/StarField";
 import { useSpaceTextures } from "./space/textures";
+import { useWarmScene } from "./space/useWarmScene";
 import { QUALITY, type GraphicsQuality } from "./space/quality";
 
 export type SceneClientProps = {
@@ -60,6 +63,11 @@ export type SceneClientProps = {
   onReady?: () => void;
   onFailure?: () => void;
 };
+
+function prepareRenderer({ gl }: RootState) {
+  gl.setClearColor(0x070a12, 0);
+  gl.toneMappingExposure = 1.05;
+}
 
 /** Rotates everything about the Sun so the timeline can hold Earth in place. */
 function World({ children }: { children: ReactNode }) {
@@ -99,9 +107,10 @@ function SceneContents({
 }) {
   const quality = useGraphicsQuality();
   const { textures, onLargeGlobe } = useSpaceTextures(quality, onFailure);
+  const warm = useWarmScene(textures);
   useEffect(() => {
-    if (textures) onAssetsReady(true);
-  }, [textures, onAssetsReady]);
+    if (warm) onAssetsReady(true);
+  }, [warm, onAssetsReady]);
 
   useFrame(() => {
     // A dragged clock reaches the scene at once; otherwise it follows the page.
@@ -114,17 +123,21 @@ function SceneContents({
 
   return (
     <SceneStateProvider targets={targets}>
-      <StarField />
+      <StarField noise={textures?.noise ?? null} />
+      <DriftingDust />
       <EarthGeometryProvider>
         <MainSceneState>
           <CameraRig live={live} onLargeGlobe={onLargeGlobe} />
           {textures ? (
-            <World>
-              <OrbitScene textures={textures} labels={labels} />
-            </World>
+            // Mounted but not drawn until its shaders are ready.
+            <group visible={warm}>
+              <World>
+                <OrbitScene textures={textures} labels={labels} />
+              </World>
+            </group>
           ) : null}
         </MainSceneState>
-        {textures && inset ? <InsetEarth textures={textures} /> : null}
+        {textures && warm && inset ? <InsetEarth textures={textures} /> : null}
       </EarthGeometryProvider>
       <ClimateInset rect={inset} />
     </SceneStateProvider>
@@ -185,17 +198,7 @@ export default function SceneClient({
   // every clock tick also notifies all of Drei's Html roots through the R3F
   // size store. Keep that work for actual layout, quality and lifecycle changes.
   return useMemo(() => (
-    <Canvas
-      aria-hidden="true"
-      frameloop="never"
-      dpr={[1, QUALITY[quality].dpr]}
-      camera={{ position: [0, 7.2, 11.2], fov: 40, near: 0.1, far: 100 }}
-      gl={{ antialias: true, alpha: true, powerPreference: "high-performance" }}
-      onCreated={({ gl }) => {
-        gl.setClearColor(0x070a12, 0);
-        gl.toneMappingExposure = 1.05;
-      }}
-    >
+    <StageCanvas maxDpr={QUALITY[quality].dpr} onCreated={prepareRenderer}>
       <SceneRuntime
         ready={assetsReady}
         motionPaused={motionPaused}
@@ -216,6 +219,6 @@ export default function SceneClient({
           onFailure={onFailure}
         />
       </SceneRuntime>
-    </Canvas>
+    </StageCanvas>
   ), [quality, assetsReady, motionPaused, onReady, onFailure, activity, inset, labels, live]);
 }

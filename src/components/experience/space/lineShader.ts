@@ -72,10 +72,16 @@ export const lineFragment = /* glsl */ `
     // Rays fade in from their source end.
     alpha *= mix(1.0, smoothstep(0.0, 0.9, vT), uGradient);
     vec3 color = uColor;
+    if (uGradient > 0.0) {
+      // Light on its way: soft pulses run along the ray from the Sun.
+      float pulse = pow(0.5 + 0.5 * cos((vT * 5.0 - uFlow) * 6.2831853), 12.0);
+      alpha *= 0.72 + 1.1 * pulse;
+    }
     if (uTrail > 0.0) {
-      float glow = exp(-fract(uHead - vT) / uTrail);
-      alpha *= 0.42 + 0.58 * glow;
-      color *= 1.0 + glow * 0.9;
+      // A comet tail behind a travelling Earth, over the ring's own colour.
+      float glow = exp(-fract(vT - uHead) * 7.0) * uTrail;
+      alpha *= 1.0 - 0.35 * uTrail + 0.35 * glow;
+      color = mix(color, vec3(1.0, 0.95, 0.82), glow * 0.75);
     }
     gl_FragColor = vec4(color, alpha * uOpacity);
     #include <colorspace_fragment>

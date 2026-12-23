@@ -19,10 +19,11 @@ import {
 } from "three";
 import {
   atmosphereFragment,
-  cloudsFragment,
+  atmosphereVertex,
   earthFragment,
   sphereVertex,
 } from "./shaders";
+import { Aurora } from "./Aurora";
 import { orbitRadius } from "@/lib/orbital/geometry";
 import { seaLevelUniform } from "@/lib/orbital/seaLevel";
 import { QUALITY } from "./quality";
@@ -53,6 +54,9 @@ export function EarthGeometryProvider({ children }: { children: ReactNode }) {
   );
 }
 
+/** How far out the glow is drawn, in Earth radii. It has faded to nothing well before this. */
+const AIR_SHELL = 1.08;
+
 // This group lives INSIDE the existing tilt/yaw transforms. Daily rotation only
 // affects the surface and weather; the polar axis and latitude ring stay fixed.
 export function Earth({
@@ -66,7 +70,6 @@ export function Earth({
   const body = useRef<Group>(null);
   const rotating = useRef<Group>(null);
   const surfaceMaterial = useRef<ShaderMaterial>(null);
-  const cloudMaterial = useRef<ShaderMaterial>(null);
   const quality = useGraphicsQuality();
   const ambientTime = useAmbientTime();
   const config = QUALITY[quality];
@@ -94,6 +97,7 @@ export function Earth({
     }),
     [textures, config.detail],
   );
+  const airUniforms = useMemo(() => ({ uShell: { value: AIR_SHELL } }), []);
 
   // The main and climate cameras draw their own pose, using the same geometry.
   useLayoutEffect(() => {
@@ -101,8 +105,7 @@ export function Earth({
   }, [textures, layer]);
 
   // The climate globe keeps the 65°N line and thinner clouds whatever the main
-  // view is doing. Each material holds its own copy of the uniforms, so the
-  // cloud layer is told separately.
+  // view is doing.
   const forInset = (_renderer: unknown, _scene: unknown, camera: Camera) => {
     if (!camera.userData.inset) return;
     const live = surfaceMaterial.current?.uniforms;
@@ -110,7 +113,6 @@ export function Earth({
     live.uRing.value = 1;
     live.uArctic.value = 0;
     live.uClear.value = 0.8;
-    if (cloudMaterial.current) cloudMaterial.current.uniforms.uClear.value = 0.8;
   };
 
   useFrame(() => {
@@ -118,6 +120,7 @@ export function Earth({
     const { weight } = frame;
     const live = surfaceMaterial.current?.uniforms;
     if (live) {
+      live.uTime.value = time;
       live.uIce.value = frame.ice;
       // Water locked in the ice comes out of the sea: the shoreline moves out.
       live.uSea.value = seaLevelUniform(frame.ice);
@@ -131,8 +134,6 @@ export function Earth({
       live.uArctic.value = weight.tilt;
       live.uTiltDeg.value = (frame.tilt * 180) / Math.PI;
       live.uClear.value = Math.max(weight.idea * 0.9, weight.tilt * 0.7);
-      if (cloudMaterial.current)
-        cloudMaterial.current.uniforms.uClear.value = live.uClear.value;
       // The sunlight map belongs to the views that set the orbit by hand. The
       // climate globe and the views that show ice keep the natural surface.
       const map =
@@ -144,9 +145,6 @@ export function Earth({
               weight.shape + weight.tilt + weight.direction + weight.combined,
             );
       live.uSunMap.value = map;
-      // Each material holds its own copy of the uniforms, so the clouds are told too.
-      if (cloudMaterial.current)
-        cloudMaterial.current.uniforms.uSunMap.value = map;
       if (map > 0.003) {
         // The Sun sits at the origin, so its declination is the angle between
         // the axis and the line to it. The scene's own geometry sets it: the
@@ -158,10 +156,6 @@ export function Earth({
       }
     }
     if (body.current) body.current.scale.setScalar(frame.radius);
-    if (surfaceMaterial.current)
-      surfaceMaterial.current.uniforms.uTime.value = time;
-    if (cloudMaterial.current)
-      cloudMaterial.current.uniforms.uTime.value = time;
     if (rotating.current)
       rotating.current.rotation.y = 2.8 + time * 0.025 + frame.spin;
   });
@@ -177,28 +171,23 @@ export function Earth({
             uniforms={uniforms}
           />
         </mesh>
-        <mesh name="earth-clouds" geometry={geometry} scale={1.009} renderOrder={2}>
-          <shaderMaterial
-            ref={cloudMaterial}
-            vertexShader={sphereVertex}
-            fragmentShader={cloudsFragment}
-            uniforms={uniforms}
-            transparent
-            depthWrite={false}
-          />
-        </mesh>
+        {layer === 0 && config.detail > 0 ? (
+          <Aurora noise={textures.noise} />
+        ) : null}
       </group>
       <mesh
         name="earth-atmosphere"
         geometry={geometry}
-        scale={quality === "low" ? 1.025 : 1.035}
+        scale={AIR_SHELL}
         renderOrder={3}
       >
         <shaderMaterial
-          vertexShader={sphereVertex}
+          vertexShader={atmosphereVertex}
           fragmentShader={atmosphereFragment}
+          uniforms={airUniforms}
           side={BackSide}
           transparent
+          premultipliedAlpha
           depthWrite={false}
         />
       </mesh>

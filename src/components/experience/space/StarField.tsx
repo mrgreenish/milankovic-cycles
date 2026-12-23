@@ -1,97 +1,139 @@
 "use client";
 
-import { useMemo, useRef } from "react";
-import type { ShaderMaterial } from "three";
-import { useFrame } from "@react-three/fiber";
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { useFrame, useThree } from "@react-three/fiber";
 import {
-  animationTime,
-  useAmbientTime,
-  useGraphicsQuality,
-} from "./SceneRuntime";
+  AdditiveBlending,
+  Camera,
+  DoubleSide,
+  Mesh,
+  NoBlending,
+  PlaneGeometry,
+  RepeatWrapping,
+  ShaderMaterial,
+  WebGLRenderTarget,
+  type Texture,
+  type WebGLRenderer,
+} from "three";
+import { useGraphicsQuality } from "./SceneRuntime";
+import {
+  galaxyFragment,
+  galaxyMapFragment,
+  galaxyMapVertex,
+  galaxyVertex,
+  starFragment,
+  starVertex,
+} from "./shaders";
+import { BRIGHT_STARS, buildStars, galacticFrame } from "./sky";
 
-function stars() {
-  let seed = 7331;
-  const random = () => {
-    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-    return seed / 4294967296;
-  };
-  const positions = new Float32Array(850 * 3);
-  const brightness = new Float32Array(850);
-  for (let i = 0; i < 850; i++) {
-    const y = random() * 2 - 1,
-      angle = random() * Math.PI * 2,
-      radius = Math.sqrt(1 - y * y);
-    positions.set(
-      [Math.cos(angle) * radius * 42, y * 42, Math.sin(angle) * radius * 42],
-      i * 3,
-    );
-    brightness[i] = 0.2 + Math.pow(random(), 3) * 0.8;
-  }
-  return { positions, brightness };
+/** Half the width of the drawn band at its widest, in radians: about 32° each side of the plane. */
+const GALAXY_REACH = 0.56;
+
+/** Paints the band into its map. Nothing in it moves, so once is enough. */
+function paintGalaxy(gl: WebGLRenderer, noise: Texture, map: WebGLRenderTarget) {
+  const geometry = new PlaneGeometry(Math.PI * 2, GALAXY_REACH * 2);
+  const material = new ShaderMaterial({
+    vertexShader: galaxyMapVertex,
+    fragmentShader: galaxyMapFragment,
+    uniforms: { uNoise: { value: noise }, uReach: { value: GALAXY_REACH } },
+    blending: NoBlending,
+    depthTest: false,
+    depthWrite: false,
+  });
+  const mesh = new Mesh(geometry, material);
+  mesh.frustumCulled = false;
+  const before = gl.getRenderTarget();
+  gl.setRenderTarget(map);
+  gl.render(mesh, new Camera());
+  gl.setRenderTarget(before);
+  geometry.dispose();
+  material.dispose();
 }
 
-export function StarField() {
-  const data = useMemo(() => stars(), []);
-  const material = useRef<ShaderMaterial>(null);
-  const quality = useGraphicsQuality();
-  const ambientTime = useAmbientTime();
-  const uniforms = useMemo(
-    () => ({ uTime: { value: 0 }, uDpr: { value: 1 } }),
+/** A strip of sky along the Milky Way, so the rest of the picture costs nothing. */
+function MilkyWay({ noise }: { noise: Texture }) {
+  const gl = useThree((state) => state.gl);
+  const geometry = useMemo(
+    // Longitude along X and latitude along Y; the shader bends it around the sky.
+    () => new PlaneGeometry(Math.PI * 2, GALAXY_REACH * 2, 96, 8),
     [],
   );
-  useFrame(({ gl }) => {
-    if (material.current) {
-      material.current.uniforms.uTime.value = animationTime(
-        ambientTime.current,
-      );
-      material.current.uniforms.uDpr.value = gl.getPixelRatio();
-    }
-  });
+  useEffect(() => () => geometry.dispose(), [geometry]);
+  const map = useMemo(
+    () =>
+      new WebGLRenderTarget(2048, 366, {
+        depthBuffer: false,
+        wrapS: RepeatWrapping,
+      }),
+    [],
+  );
+  useLayoutEffect(() => {
+    paintGalaxy(gl, noise, map);
+    return () => map.dispose();
+  }, [gl, noise, map]);
+  const matrix = useMemo(() => galacticFrame(), []);
+  const uniforms = useMemo(
+    () => ({
+      uMap: { value: map.texture },
+      uNoise: { value: noise },
+      uReach: { value: GALAXY_REACH },
+    }),
+    [map, noise],
+  );
   return (
-    <points name="distant-stars" frustumCulled={false} renderOrder={-10}>
-      <bufferGeometry
-        drawRange={{ start: 0, count: quality === "low" ? 400 : 850 }}
-      >
-        <bufferAttribute
-          attach="attributes-position"
-          args={[data.positions, 3]}
-        />
-        <bufferAttribute
-          attach="attributes-brightness"
-          args={[data.brightness, 1]}
-        />
-      </bufferGeometry>
+    <mesh
+      name="milky-way"
+      geometry={geometry}
+      matrix={matrix}
+      matrixAutoUpdate={false}
+      frustumCulled={false}
+      renderOrder={-11}
+    >
       <shaderMaterial
-        ref={material}
+        vertexShader={galaxyVertex}
+        fragmentShader={galaxyFragment}
         uniforms={uniforms}
         transparent
         depthWrite={false}
-        vertexShader={
-          /* glsl */ `
-          attribute float brightness;
-          uniform float uDpr;
-          varying float vBrightness;
-          void main() {
-            vBrightness = brightness;
-            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-            gl_PointSize = (0.7 + brightness * 1.6) * uDpr;
-          }
-        `
-        }
-        fragmentShader={
-          /* glsl */ `
-          uniform float uTime;
-          varying float vBrightness;
-          void main() {
-            float distanceToCenter = length(gl_PointCoord - 0.5) * 2.0;
-            float alpha = (1.0 - smoothstep(0.0, 1.0, distanceToCenter)) * vBrightness * 0.65;
-            alpha *= 0.96 + 0.04 * sin(uTime * 0.3 + vBrightness * 150.0);
-            gl_FragColor = vec4(mix(vec3(0.67, 0.8, 1.0), vec3(1.0, 0.88, 0.7), vBrightness), alpha);
-            #include <colorspace_fragment>
-          }
-        `
-        }
+        side={DoubleSide}
+        blending={AdditiveBlending}
       />
-    </points>
+    </mesh>
+  );
+}
+
+export function StarField({ noise }: { noise: Texture | null }) {
+  const stars = useMemo(() => buildStars(), []);
+  const material = useRef<ShaderMaterial>(null);
+  const quality = useGraphicsQuality();
+  const uniforms = useMemo(() => ({ uDpr: { value: 1 } }), []);
+  useFrame(({ gl }) => {
+    if (material.current)
+      material.current.uniforms.uDpr.value = gl.getPixelRatio();
+  });
+  return (
+    <>
+      {noise && quality !== "low" ? <MilkyWay noise={noise} /> : null}
+      <points name="distant-stars" frustumCulled={false} renderOrder={-10}>
+        <bufferGeometry
+          drawRange={{
+            start: 0,
+            count: quality === "low" ? BRIGHT_STARS.length + 900 : stars.count,
+          }}
+        >
+          <bufferAttribute attach="attributes-position" args={[stars.positions, 3]} />
+          <bufferAttribute attach="attributes-star" args={[stars.colors, 4]} />
+        </bufferGeometry>
+        <shaderMaterial
+          ref={material}
+          uniforms={uniforms}
+          vertexShader={starVertex}
+          fragmentShader={starFragment}
+          transparent
+          depthWrite={false}
+          blending={AdditiveBlending}
+        />
+      </points>
+    </>
   );
 }

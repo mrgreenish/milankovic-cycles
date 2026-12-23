@@ -8,7 +8,9 @@
   --column-width: min(31rem, 38vw);
   --page-gutter: max(2rem, calc((100vw - 1380px) / 2));
   --free-left: calc(var(--page-gutter) + var(--column-width) + 2rem);
-  --glass: rgba(10, 16, 28, 0.66);
+  /* Panels over the scene. No backdrop blur here: the browser would have to
+     blur the picture again for every frame the scene draws. */
+  --glass: rgba(9, 14, 25, 0.86);
   --glass-line: rgba(216, 181, 106, 0.22);
 }
 
@@ -227,7 +229,6 @@
   background: var(--glass);
   border: 1px solid var(--glass-line);
   border-radius: 18px;
-  backdrop-filter: blur(16px);
   transition:
     opacity 350ms ease,
     transform 350ms ease;
@@ -356,7 +357,6 @@
   border-radius: 999px;
   font-size: 0.8rem;
   cursor: pointer;
-  backdrop-filter: blur(10px);
 }
 .motion-button:hover {
   color: var(--text);
@@ -379,7 +379,6 @@
   background: var(--glass);
   border: 1px solid var(--glass-line);
   border-radius: 18px;
-  backdrop-filter: blur(16px);
   opacity: 0;
   transform: translateY(8px);
   transition:
@@ -442,7 +441,6 @@
 }
 .stage__toolbar .segmented-control {
   background: var(--glass);
-  backdrop-filter: blur(10px);
 }
 
 /* Labels attached to things in the scene. */
@@ -924,8 +922,8 @@ input[type="range"]::-moz-range-thumb {
   border-radius: 18px;
 }
 .timeline[data-variant="dock"] {
-  background: var(--glass);
-  backdrop-filter: blur(16px);
+  /* On a short window the climate globe's caption runs behind the chart. */
+  background: rgba(9, 14, 25, 0.96);
   position: absolute;
   right: 4.5rem;
   bottom: 4.3rem;
@@ -1634,7 +1632,6 @@ input[type="range"]::-moz-range-thumb {
     background: var(--glass);
     border: 1px solid var(--glass-line);
     border-radius: 999px;
-    backdrop-filter: blur(10px);
     font-size: 0.8rem;
     overflow: hidden;
   }

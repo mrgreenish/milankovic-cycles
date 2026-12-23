@@ -4,7 +4,7 @@ import poster1600 from "../../../public/images/globe-poster-1600.webp";
 
 // `ratio` is the sprite's width as a share of the page height at the title view.
 export const GLOBE_POSTER = {
-  ratio: 0.65333,
+  ratio: 0.67222,
   src: poster1000.src,
   srcSet: `${poster1000.src} 1000w, ${poster1600.src} 1600w`,
 } as const;

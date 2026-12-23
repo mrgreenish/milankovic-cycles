@@ -12,9 +12,11 @@ import {
   type ShaderMaterial,
 } from "three";
 import {
+  CORONA_EDGE,
   coronaFragment,
   coronaVertex,
   prominenceFragment,
+  prominenceVertex,
   sphereVertex,
   sunFragment,
 } from "./shaders";
@@ -24,6 +26,10 @@ import {
   useGraphicsQuality,
 } from "./SceneRuntime";
 import { QUALITY } from "./quality";
+
+const SUN_RADIUS = 0.4;
+/** Wide enough that the glow has faded out before the plane ends. */
+const CORONA_SIZE = (2 * SUN_RADIUS) / CORONA_EDGE;
 
 function ribbonGeometry() {
   const positions = [],
@@ -80,9 +86,7 @@ function Prominence({ index }: { index: number }) {
     >
       <shaderMaterial
         ref={material}
-        vertexShader={
-          "varying vec2 vUv; void main(){vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}"
-        }
+        vertexShader={prominenceVertex}
         fragmentShader={prominenceFragment}
         uniforms={uniforms}
         transparent
@@ -125,7 +129,7 @@ export function Sun({ noise }: { noise: Texture }) {
     <group name="sun-visual" scale={1.25}>
       <group ref={rotating}>
         <mesh name="sun-surface">
-          <sphereGeometry args={[0.4, 48, 32]} />
+          <sphereGeometry args={[SUN_RADIUS, 64, 32]} />
           <shaderMaterial
             ref={surfaceMaterial}
             vertexShader={sphereVertex}
@@ -134,7 +138,7 @@ export function Sun({ noise }: { noise: Texture }) {
           />
         </mesh>
         {quality !== "low" ? <Prominence index={0} /> : null}
-        {quality === "high" ? (
+        {QUALITY[quality].detail > 1 ? (
           <>
             <Prominence index={1} />
             <Prominence index={2} />
@@ -143,7 +147,7 @@ export function Sun({ noise }: { noise: Texture }) {
       </group>
       {/* The plane's bounding sphere encloses the billboard at every angle. */}
       <mesh name="solar-corona">
-        <planeGeometry args={[3, 3]} />
+        <planeGeometry args={[CORONA_SIZE, CORONA_SIZE]} />
         <shaderMaterial
           ref={glowMaterial}
           vertexShader={coronaVertex}

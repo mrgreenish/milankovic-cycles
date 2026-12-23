@@ -195,8 +195,9 @@ h3 {
   height: var(--header-height);
   padding-top: env(safe-area-inset-top, 0px);
   border-bottom: 1px solid rgba(216, 181, 106, 0.12);
-  background: rgba(7, 10, 18, 0.88);
-  backdrop-filter: blur(16px);
+  /* Nearly solid instead of blurred: the 3D scene runs behind it, and a blur
+     would be worked out again for every frame. */
+  background: rgba(7, 10, 18, 0.96);
 }
 
 .site-header__inner {
