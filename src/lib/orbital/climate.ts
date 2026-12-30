@@ -87,6 +87,16 @@ export function formatTemperatureDelta(
   return `${rounded > 0 ? "+" : "−"}${num(ui, Math.abs(rounded), 1)} °C`;
 }
 
+/** The same change in words, for places without a heading that calls it a change. */
+export function temperatureCaption(
+  deltaTempC: number,
+  ui: Pick<Ui, "decimal" | "stage"> = en,
+) {
+  const n = num(ui, Math.abs(deltaTempC), 1);
+  if (Math.abs(deltaTempC) < 0.05) return fill(ui.stage.tempSame, { n });
+  return fill(deltaTempC < 0 ? ui.stage.tempColder : ui.stage.tempWarmer, { n });
+}
+
 /** One plain sentence on what the estimate means, matched to where it came from. */
 export function describeClimate(
   estimate: ClimateEstimate,

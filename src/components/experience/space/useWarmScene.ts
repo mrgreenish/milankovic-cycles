@@ -3,19 +3,10 @@
 import { useEffect, useState } from "react";
 import { useThree } from "@react-three/fiber";
 import type { SpaceTextures } from "./textures";
+import { uploadMaps } from "./uploadMaps";
 
 /** Long enough for a slow driver; after this the scene shows and compiles as it draws. */
 const WARM_UP_LIMIT_MS = 4000;
-
-const nextFrame = () =>
-  new Promise<void>((resolve) => {
-    // A hidden tab gets no animation frames, and must not wait for one.
-    const timer = setTimeout(resolve, 100);
-    requestAnimationFrame(() => {
-      clearTimeout(timer);
-      resolve();
-    });
-  });
 
 /**
  * False until the scene can be drawn without a stall. The maps are handed to
@@ -31,11 +22,7 @@ export function useWarmScene(textures: SpaceTextures | null) {
     const { gl, scene, camera } = get();
     const prepare = async () => {
       const compiled = gl.compileAsync(scene, camera);
-      for (const texture of Object.values(textures)) {
-        await nextFrame();
-        if (cancelled) return;
-        gl.initTexture(texture);
-      }
+      await uploadMaps(gl, Object.values(textures), () => cancelled);
       await compiled;
     };
     const limit = new Promise((resolve) => setTimeout(resolve, WARM_UP_LIMIT_MS));

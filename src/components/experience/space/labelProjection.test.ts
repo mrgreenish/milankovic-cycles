@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Object3D, PerspectiveCamera } from "three";
-import { createLabelProjection } from "./labelProjection";
+import { createLabelProjection, labelRoom } from "./labelProjection";
 
 function setup() {
   const visible = { current: true };
@@ -94,5 +94,22 @@ describe("label projection retained by Drei Html", () => {
     expect(moved(before, after)).toBe(true);
     expect(after).toEqual([400, 200]);
     expect(before).toEqual([500, 250]);
+  });
+});
+
+describe("labels that meet on screen", () => {
+  const today = { x: 200, y: 100, width: 110, height: 24 };
+
+  it("hides the lesser one while they overlap and brings it back with room to spare", () => {
+    const season = { x: 200, y: 100, width: 60, height: 24 };
+    expect(labelRoom(season, today)).toBe(0);
+    expect(labelRoom({ ...season, y: 123 }, today)).toBe(0);
+    expect(labelRoom({ ...season, y: 130 }, today)).toBeCloseTo(0.5);
+    expect(labelRoom({ ...season, y: 140 }, today)).toBe(1);
+  });
+
+  it("needs room in one direction only", () => {
+    expect(labelRoom({ x: 300, y: 100, width: 60, height: 24 }, today)).toBe(1);
+    expect(labelRoom({ x: 280, y: 100, width: 60, height: 24 }, today)).toBe(0);
   });
 });

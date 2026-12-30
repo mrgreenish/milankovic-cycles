@@ -1,5 +1,5 @@
 import { calculateSummerInsolation } from "./insolation";
-import { serializeLabQuery } from "./query";
+import { serializeLabQuery } from "./labPath";
 import type {
   OrbitalMilestone,
   OrbitalMilestoneId,

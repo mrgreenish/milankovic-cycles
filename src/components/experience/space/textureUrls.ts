@@ -1,7 +1,9 @@
 // Literal URLs let Next emit each asset separately with its own content hash.
+// The 1024 maps come as plain images only: they are the first thing the scene
+// needs, and the decoder for the compressed ones is another 260 KB.
 export const TEXTURE_URLS = {
   "day-1024": {
-    ktx2: new URL("../../../../public/textures/space/day-1024.ktx2", import.meta.url).href,
+    ktx2: null,
     image: new URL("../../../../public/textures/space/day-1024.webp", import.meta.url).href,
   },
   "day-2048": {
@@ -13,7 +15,7 @@ export const TEXTURE_URLS = {
     image: new URL("../../../../public/textures/space/day-4096.webp", import.meta.url).href,
   },
   "detail-1024": {
-    ktx2: new URL("../../../../public/textures/space/detail-1024.ktx2", import.meta.url).href,
+    ktx2: null,
     image: new URL("../../../../public/textures/space/detail-1024.webp", import.meta.url).href,
   },
   "detail-2048": {
@@ -21,7 +23,7 @@ export const TEXTURE_URLS = {
     image: new URL("../../../../public/textures/space/detail-2048.webp", import.meta.url).href,
   },
   "night-1024": {
-    ktx2: new URL("../../../../public/textures/space/night-1024.ktx2", import.meta.url).href,
+    ktx2: null,
     image: new URL("../../../../public/textures/space/night-1024.webp", import.meta.url).href,
   },
   "night-2048": {
@@ -29,7 +31,7 @@ export const TEXTURE_URLS = {
     image: new URL("../../../../public/textures/space/night-2048.webp", import.meta.url).href,
   },
   "clouds-1024": {
-    ktx2: new URL("../../../../public/textures/space/clouds-1024.ktx2", import.meta.url).href,
+    ktx2: null,
     image: new URL("../../../../public/textures/space/clouds-1024.webp", import.meta.url).href,
   },
   "clouds-2048": {

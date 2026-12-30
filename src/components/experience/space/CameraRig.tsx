@@ -1,9 +1,10 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { Vector2, Vector3, type PerspectiveCamera } from "three";
 import type { OrbitalVisualFocus } from "@/lib/orbital/types";
+import { LIGHT_MAPS, mapWidthFor, type MapWidth } from "./quality";
 import {
   animationTime,
   useAmbientTime,
@@ -20,8 +21,6 @@ import {
 const UP = new Vector3(0, 1, 0);
 const FOV = 40;
 const TAN_HALF_FOV = Math.tan((FOV * Math.PI) / 360);
-// The visible hemisphere spans half of the 2048-pixel day map.
-const FULL_DAY_MIN_PIXELS = 1024;
 
 type Pose = { position: Vector3; look: Vector3 };
 
@@ -99,14 +98,16 @@ function computePoses(
 
 export function CameraRig({
   live,
-  onLargeGlobe,
+  onMapWidth,
 }: {
   live: { current: { x: number; y: number } } | undefined;
-  onLargeGlobe?: () => void;
+  /** Hears how wide the maps should be, each time the globe outgrows the last answer. */
+  onMapWidth?: (width: MapWidth) => void;
 }) {
   const frame = useSceneFrame();
   const ambient = useAmbientTime();
   const activity = useSceneActivity();
+  const mapWidth = useRef<MapWidth>(LIGHT_MAPS);
   const rig = useMemo(() => {
     const poses = Object.fromEntries(
       FOCUSES.map((focus) => [
@@ -198,13 +199,17 @@ export function CameraRig({
     }
 
     const focus = frame.targets.focus;
-    if (onLargeGlobe && (focus === "hero" || focus === "idea" || focus === "tilt")) {
+    if (onMapWidth && (focus === "hero" || focus === "idea" || focus === "tilt")) {
       // Estimate the projected diameter from the sphere's angular radius.
       const distanceSq = camera.position.distanceToSquared(frame.earth);
       const diameter =
         (state.gl.domElement.height * camera.projectionMatrix.elements[5] * frame.radius) /
         Math.sqrt(distanceSq - frame.radius ** 2);
-      if (diameter >= FULL_DAY_MIN_PIXELS) onLargeGlobe();
+      const width = mapWidthFor(diameter);
+      if (width > mapWidth.current) {
+        mapWidth.current = width;
+        onMapWidth(width);
+      }
     }
   }, -2);
 

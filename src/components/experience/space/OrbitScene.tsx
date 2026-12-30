@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, type ReactNode } from "react";
+import { useMemo, useRef, type ReactNode, type RefObject } from "react";
 import { useFrame } from "@react-three/fiber";
 import { Html } from "@react-three/drei";
 import { Group, Mesh, Vector3, type Camera, type Object3D } from "three";
@@ -13,7 +13,7 @@ import {
 import { PRESENT_PARAMETERS } from "@/lib/orbital/insolation";
 import type { OrbitalVisualFocus } from "@/lib/orbital/types";
 import { Earth } from "./Earth";
-import { createLabelProjection } from "./labelProjection";
+import { createLabelProjection, labelRoom, type LabelBox } from "./labelProjection";
 import type { Ui } from "@/i18n/ui";
 import { bodyOrientation } from "./orientation";
 import { ParamLine } from "./ParamLine";
@@ -49,6 +49,8 @@ function Label({
   place,
   weight,
   fade,
+  boxRef,
+  avoidRef,
   className = "",
   children,
 }: {
@@ -56,6 +58,10 @@ function Label({
   weight: Weights;
   /** Optional extra fade, 0 to 1, for example when another label is nearby. */
   fade?: (frame: SceneFrame) => number;
+  /** Where this label is on screen, for one that has to keep clear of it. */
+  boxRef?: RefObject<LabelBox | null>;
+  /** A more important label: this one fades out while the two would overlap. */
+  avoidRef?: RefObject<LabelBox | null>;
   className?: string;
   children: ReactNode;
 }) {
@@ -63,16 +69,28 @@ function Label({
   const anchor = useRef<Group>(null);
   const element = useRef<HTMLSpanElement>(null);
   const visible = useRef(false);
+  const ownBox = useRef<LabelBox | null>(null);
   const project = useMemo(() => {
     const calculate = createLabelProjection();
-    return (object: Object3D, camera: Camera, size: { width: number; height: number }) =>
-      calculate(object, camera, size, visible.current);
+    return (object: Object3D, camera: Camera, size: { width: number; height: number }) => {
+      const position = calculate(object, camera, size, visible.current);
+      if (ownBox.current) [ownBox.current.x, ownBox.current.y] = position;
+      return position;
+    };
   }, []);
   useFrame(({ camera }) => {
-    const opacity = blend(frame, weight) * (fade ? fade(frame) : 1);
+    let opacity = blend(frame, weight) * (fade ? fade(frame) : 1);
     visible.current = opacity >= 0.03;
+    if (!visible.current) ownBox.current = null;
+    else if (!ownBox.current && element.current) {
+      const { offsetWidth: width, offsetHeight: height } = element.current;
+      ownBox.current = { x: 0, y: 0, width, height };
+    }
+    if (boxRef) boxRef.current = ownBox.current;
     if (visible.current && anchor.current)
       place(frame, anchor.current.position, camera);
+    if (avoidRef?.current && ownBox.current)
+      opacity *= labelRoom(ownBox.current, avoidRef.current);
     if (element.current) {
       const style = element.current.style;
       const nextOpacity = visible.current ? opacity.toFixed(3) : "0";
@@ -343,6 +361,8 @@ export function OrbitScene({
   const closest = useRef<HTMLElement>(null);
   const farthest = useRef<HTMLElement>(null);
   const tilt = useRef<HTMLSpanElement>(null);
+  const summerBox = useRef<LabelBox>(null);
+  const todayBox = useRef<LabelBox>(null);
   const frame = useSceneFrame();
   useFrame(() => {
     // Readouts use the requested orbit, just like the controls, while geometry
@@ -481,6 +501,8 @@ export function OrbitScene({
           const point = orbitPoint(orbitRadius(todayAnomaly, f.e) * a, todayAnomaly, scratch.d);
           return Math.min(1, Math.max(0, (point.distanceTo(f.earthLocal) - 0.8) / 1.4));
         }}
+        boxRef={todayBox}
+        avoidRef={summerBox}
         className="space-label--today"
         place={(f, out) =>
           orbitPoint(orbitRadius(todayAnomaly, f.e) * a * 1.12 + 0.35, todayAnomaly, out)
@@ -492,6 +514,7 @@ export function OrbitScene({
         <Label
           key={key}
           weight={{ direction: key === "summer" ? 0 : 0.85 }}
+          avoidRef={todayBox}
           place={(f, out) => {
             const anomaly = degreesToRadians(longitude + 180) - f.peri;
             return orbitPoint(orbitRadius(anomaly, f.e) * a + 0.65, anomaly, out);
@@ -506,6 +529,7 @@ export function OrbitScene({
       {/* Labels that follow Earth */}
       <Label
         weight={{ direction: 1 }}
+        boxRef={summerBox}
         className="space-label--summer"
         place={(f, out) => {
           out.copy(f.earthLocal);
@@ -551,7 +575,12 @@ export function OrbitScene({
           out
             .copy(f.earth)
             .addScaledVector(f.axis, f.radius * Math.sin(degreesToRadians(65)))
-            .addScaledVector(facing, f.radius * Math.cos(degreesToRadians(65)) + 0.28)
+            // From the side the label hangs just under the line. From above, that
+            // same step would carry it more than twenty degrees south.
+            .addScaledVector(
+              facing,
+              f.radius * Math.cos(degreesToRadians(65)) + 0.28 * f.weight.tilt,
+            )
             .applyAxisAngle(UP, -f.yaw);
         }}
       >

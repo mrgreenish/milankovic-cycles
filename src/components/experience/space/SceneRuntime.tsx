@@ -11,6 +11,7 @@ import {
 } from "react";
 import { useThree, type RootState } from "@react-three/fiber";
 import type { WebGLRenderer } from "three";
+import type { SceneFailure } from "../sceneFailure";
 import type { SceneLive } from "../sceneLive";
 import { createFramePacer } from "./framePacing";
 import {
@@ -91,7 +92,7 @@ export function SceneRuntime({
   children: ReactNode;
   ready: boolean;
   onReady?: () => void;
-  onFailure?: () => void;
+  onFailure?: (reason: SceneFailure) => void;
   quality: GraphicsQuality;
   motionPaused?: boolean;
   onQualityChange: (quality: GraphicsQuality) => void;
@@ -128,7 +129,7 @@ function runRenderer(
     ready: boolean;
     motionPaused: boolean;
     onReady?: () => void;
-    onFailure?: () => void;
+    onFailure?: (reason: SceneFailure) => void;
   }>,
   setQuality: (quality: GraphicsQuality) => void,
   ambientTime: { current: number },
@@ -172,7 +173,7 @@ function runRenderer(
   function fail() {
     failed = true;
     cancelAnimationFrame(frame);
-    callbacks.current.onFailure?.();
+    callbacks.current.onFailure?.("webgl");
   }
   const previousShaderError = gl.debug.onShaderError;
   gl.debug.onShaderError = (context, program, vertex, fragment) => {

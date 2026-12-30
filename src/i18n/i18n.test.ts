@@ -10,7 +10,7 @@ import { getContent, getTopics } from "./content";
 import { fill, group, num } from "./format";
 import { getUi } from "./ui";
 import { TOPIC_SLUGS } from "@/lib/learn/topics";
-import { describeClimate, climateAt, formatTemperatureDelta } from "@/lib/orbital/climate";
+import { describeClimate, climateAt, formatTemperatureDelta, temperatureCaption } from "@/lib/orbital/climate";
 import { describeParameter, formatSunlightDelta } from "@/lib/orbital/controls";
 import { formatYears } from "@/lib/orbital/timeline";
 import { PRESENT_PARAMETERS } from "@/lib/orbital/insolation";
@@ -118,6 +118,7 @@ describe("localized formatting", () => {
   it("uses a decimal comma where the language does", () => {
     const nl = getUi("nl");
     expect(formatTemperatureDelta(-3.14, nl)).toBe("−3,1 °C");
+    expect(temperatureCaption(-3.14, nl)).toBe("3,1 °C kouder");
     expect(formatSunlightDelta(-12.4, nl)).toBe("12 W/m² minder dan nu");
     expect(
       describeParameter("obliquityDeg", PRESENT_PARAMETERS, nl),

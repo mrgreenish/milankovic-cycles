@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { PRESENT_PARAMETERS } from "./insolation";
-import { parseLabQuery, serializeLabQuery } from "./query";
+import { serializeLabQuery } from "./labPath";
+import { parseLabQuery } from "./query";
 
 describe("lab URL state", () => {
   it("parses and serializes valid state", () => {

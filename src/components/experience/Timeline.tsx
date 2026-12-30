@@ -11,7 +11,7 @@ import {
 } from "react";
 import { fill, group } from "@/i18n/format";
 import { useUi } from "@/i18n/LocaleProvider";
-import { climateAt, formatTemperatureDelta } from "@/lib/orbital/climate";
+import { climateAt, temperatureCaption } from "@/lib/orbital/climate";
 import type { OrbitalParameters } from "@/lib/orbital/types";
 import { calculateSummerInsolation } from "@/lib/orbital/insolation";
 import {
@@ -23,19 +23,13 @@ import {
   precessionIndex,
   timelineSeries,
 } from "@/lib/orbital/timeline";
+import { TIMELINE_ROWS as ROWS } from "./TimelineSpace";
 
 const WIDTH = 900;
 const SPAN = TIME_END_KYR - TIME_START_KYR;
 const xOf = (kyr: number) => ((kyr - TIME_START_KYR) / SPAN) * WIDTH;
 
-type RowId = "eccentricity" | "tilt" | "summer" | "sunlight" | "ice";
-const ROWS: { id: RowId; height: number }[] = [
-  { id: "eccentricity", height: 24 },
-  { id: "tilt", height: 24 },
-  { id: "summer", height: 28 },
-  { id: "sunlight", height: 64 },
-  { id: "ice", height: 40 },
-];
+type RowId = (typeof ROWS)[number]["id"];
 
 function pathFor(values: (number | null)[], min: number, max: number, height: number) {
   const pad = 3;
@@ -198,7 +192,7 @@ export function Timeline({
           <span>
             {fill(text.reading, { value: Math.round(sunlight) })}
             {known && climate.source === "record"
-              ? ` · ${formatTemperatureDelta(climate.deltaTempC, ui)} · ${fill(text.iceAt, { percent: Math.round(ice! * 100) })}`
+              ? ` · ${temperatureCaption(climate.deltaTempC, ui)} · ${fill(text.iceAt, { percent: Math.round(ice! * 100) })}`
               : ""}
           </span>
         </p>

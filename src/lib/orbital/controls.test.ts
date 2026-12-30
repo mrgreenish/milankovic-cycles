@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { ORBITAL_CONTROLS, PARAMETER_KEYS } from "./controls";
 import { calculateSummerInsolation, PRESENT_PARAMETERS } from "./insolation";
 import { ORBITAL_MILESTONES, matchingMilestone } from "./milestones";
-import { labPath, parseLabQuery, serializeLabQuery } from "./query";
+import { labPath, serializeLabQuery } from "./labPath";
+import { parseLabQuery } from "./query";
 
 describe("quick experiments", () => {
   it.each(PARAMETER_KEYS)(

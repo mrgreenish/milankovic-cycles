@@ -2,10 +2,10 @@
 
 import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
-import { useOptionalExperience } from "@/components/experience/ExperienceProvider";
+import { useOptionalExperience } from "@/components/experience/experienceContext";
 import { stripLocale } from "@/i18n/config";
 import { useLocalePath, useUi } from "@/i18n/LocaleProvider";
-import { labPath } from "@/lib/orbital/query";
+import { labPath } from "@/lib/orbital/labPath";
 import { LanguageMenu } from "./LanguagePicker";
 import { QuietLink } from "./QuietLink";
 

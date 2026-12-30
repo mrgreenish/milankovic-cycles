@@ -1,9 +1,7 @@
 "use client";
 
 import {
-  createContext,
   useCallback,
-  useContext,
   useEffect,
   useMemo,
   useReducer,
@@ -21,6 +19,7 @@ import {
   type OrbitalState,
 } from "@/lib/orbital/state";
 import type { OrbitScale, OrbitalVisualFocus } from "@/lib/orbital/types";
+import { ExperienceContext, useOptionalExperience } from "./experienceContext";
 import { initialLive, touchLive, type SceneLive } from "./sceneLive";
 import { useReducedMotion } from "./useReducedMotion";
 import { useStickyLayout } from "./useStickyLayout";
@@ -79,7 +78,7 @@ function reducer(state: State, action: Action): State {
   return { ...state, ...orbitalReducer(state, action) };
 }
 
-type ExperienceContextValue = State & {
+export type ExperienceContextValue = State & {
   reducedMotion: boolean;
   live: RefObject<LiveInputs>;
   playing: Playing;
@@ -100,7 +99,6 @@ type ExperienceContextValue = State & {
   stop: () => void;
   goToChapter: (chapter: TourChapterId) => void;
 };
-const ExperienceContext = createContext<ExperienceContextValue | null>(null);
 
 export function ExperienceProvider({ children }: { children: ReactNode }) {
   const [state, dispatch] = useReducer(reducer, initialState);
@@ -392,9 +390,6 @@ export function ExperienceProvider({ children }: { children: ReactNode }) {
       {children}
     </ExperienceContext.Provider>
   );
-}
-export function useOptionalExperience() {
-  return useContext(ExperienceContext);
 }
 
 export function useExperience() {
