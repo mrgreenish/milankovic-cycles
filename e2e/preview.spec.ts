@@ -144,3 +144,26 @@ test("cards that no page or lab setup stands behind are not served", async ({
   ])
     expect((await request.get(path)).status(), path).toBe(404);
 });
+
+test("a shared setup's own page cannot be asked for directly", async ({
+  request,
+}) => {
+  for (const [path, lab] of [
+    ["/lab/setup/t/-21", "/lab"],
+    ["/lab/setup/o/abc/def/ghi", "/lab"],
+    ["/nl/lab/setup/t/-21", "/nl/lab"],
+  ]) {
+    const response = await request.get(path, { maxRedirects: 0 });
+    expect(response.status(), path).toBe(307);
+    expect(response.headers().location, path).toBe(lab);
+  }
+  // An encoded spelling misses the redirect, but it misses the page's route too,
+  // whether or not the lab knows the values.
+  for (const path of [
+    "/lab/%73etup/t/-21",
+    "/l%61b/setup/t/-21",
+    "/nl/lab/%73etup/o/0.05/24.5/270",
+    "/lab/%73etup/o/abc/def/ghi",
+  ])
+    expect((await request.get(path)).status(), path).toBe(404);
+});
