@@ -5,6 +5,7 @@ import { getContent } from "@/i18n/content";
 import { pageMetadata, resolveLocale } from "@/i18n/page";
 import { getUi } from "@/i18n/ui";
 import { parseLabQuery } from "@/lib/orbital/query";
+import { isSetupValue } from "@/lib/orbital/setupPatterns";
 import { labShare } from "@/lib/social/labShare";
 
 /**
@@ -19,6 +20,7 @@ import { labShare } from "@/lib/social/labShare";
  * is rendered the first time it is asked for and then kept, like the pages
  * built ahead of time. Visitors never see this address: the browser keeps the
  * one that was shared, and the lab reads the setup from there as it always has.
+ * Typed in directly, it leads to the plain lab.
  */
 type SetupProps = { params: Promise<{ locale: string; setup: string[] }> };
 
@@ -29,13 +31,21 @@ export function generateStaticParams() {
 
 /** The query a shared link carried, or null when the address is not one the rewrite makes. */
 function sharedQuery([kind, ...values]: string[]) {
-  if (kind === "t" && values.length === 1)
-    return new URLSearchParams({ t: values[0] });
-  if (kind === "o" && values.length === 3) {
-    const [e, o, p] = values;
-    return new URLSearchParams({ e, o, p });
-  }
-  return null;
+  const keys =
+    kind === "t"
+      ? (["t"] as const)
+      : kind === "o"
+        ? (["e", "o", "p"] as const)
+        : null;
+  if (
+    !keys ||
+    values.length !== keys.length ||
+    !keys.every((key, index) => isSetupValue(key, values[index]))
+  )
+    return null;
+  return new URLSearchParams(
+    keys.map((key, index): [string, string] => [key, values[index]]),
+  );
 }
 
 export async function generateMetadata(props: SetupProps): Promise<Metadata> {
@@ -43,7 +53,7 @@ export async function generateMetadata(props: SetupProps): Promise<Metadata> {
   const query = sharedQuery((await props.params).setup);
   if (!query) notFound();
   const { meta } = getContent(locale).lab;
-  // Today's orbit and links with values out of range keep the plain lab preview.
+  // Today's orbit keeps the plain lab preview.
   const share = labShare(parseLabQuery(query), getUi(locale));
   return pageMetadata({
     locale,
