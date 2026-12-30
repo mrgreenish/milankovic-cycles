@@ -27,6 +27,7 @@ function useSwitchTarget() {
     if (!isPlainLinkClick(event)) return;
     event.preventDefault();
     const { search, hash } = window.location;
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- a full page load is intended
     window.location.assign(`${target(locale)}${search}${hash}`);
   };
   return { target, go };

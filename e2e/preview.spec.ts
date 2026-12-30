@@ -144,3 +144,19 @@ test("cards that no page or lab setup stands behind are not served", async ({
   ])
     expect((await request.get(path)).status(), path).toBe(404);
 });
+
+test("a shared setup's own page cannot be asked for directly", async ({
+  request,
+}) => {
+  for (const [path, lab] of [
+    ["/lab/setup/t/-21", "/lab"],
+    ["/lab/setup/o/abc/def/ghi", "/lab"],
+    ["/nl/lab/setup/t/-21", "/nl/lab"],
+  ]) {
+    const response = await request.get(path, { maxRedirects: 0 });
+    expect(response.status(), path).toBe(307);
+    expect(response.headers().location, path).toBe(lab);
+  }
+  // Spelled so that the redirect misses it, the address is still refused.
+  expect((await request.get("/lab/%73etup/o/abc/def/ghi")).status()).toBe(404);
+});

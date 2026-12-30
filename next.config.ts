@@ -1,4 +1,42 @@
 import type { NextConfig } from "next";
+import { SETUP_PATTERNS, type SetupKey } from "./src/lib/orbital/setupPatterns";
+
+const isDev = process.env.NODE_ENV === "development";
+
+// The site loads nothing from other hosts, so only its own files may run, load
+// or connect. Three things need more than that:
+// - Next.js puts small inline scripts in every page. Allowing those one by one
+//   needs a new code per request, and then no page could be cached.
+// - The texture decoder runs in a worker started from a blob, is WebAssembly
+//   and builds functions from strings. Without 'unsafe-eval' it hangs and the
+//   globe waits twelve seconds for its plain images.
+// - `next dev` reloads over a socket and loads the debug version of Vercel
+//   Analytics from Vercel's own host.
+const contentSecurityPolicy = [
+  "default-src 'self'",
+  `script-src 'self' 'unsafe-inline' 'unsafe-eval'${isDev ? " https://va.vercel-scripts.com" : ""}`,
+  "worker-src 'self' blob:",
+  `connect-src 'self'${isDev ? " ws:" : ""}`,
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' blob: data:",
+  "font-src 'self'",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'self'",
+].join("; ");
+
+const securityHeaders = [
+  { key: "Content-Security-Policy", value: contentSecurityPolicy },
+  { key: "X-Content-Type-Options", value: "nosniff" },
+  // For browsers that do not know `frame-ancestors`.
+  { key: "X-Frame-Options", value: "SAMEORIGIN" },
+  { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+  {
+    key: "Permissions-Policy",
+    value: "camera=(), microphone=(), geolocation=()",
+  },
+];
 
 const nextConfig: NextConfig = {
   // A second build directory lets a production server run beside `next dev`.
@@ -21,6 +59,18 @@ const nextConfig: NextConfig = {
     return [
       { source: "/en", destination: "/", permanent: true },
       { source: "/en/:path*", destination: "/:path*", permanent: true },
+      // Only the rewrites below may reach a shared setup's page. Redirects look
+      // at the address as it was asked for, so they do not catch those.
+      {
+        source: "/lab/setup/:path*",
+        destination: "/lab",
+        permanent: false,
+      },
+      {
+        source: "/:locale(nl|sr)/lab/setup/:path*",
+        destination: "/:locale/lab",
+        permanent: false,
+      },
     ];
   },
   async rewrites() {
@@ -30,20 +80,17 @@ const nextConfig: NextConfig = {
     // rules serve such a link from src/app/[locale]/lab/setup instead, a copy
     // of the lab page built once per setup with its own preview card. Only
     // whole page loads are sent there. Moves inside the site (marked by the
-    // `rsc` header) never show a preview and keep using the static page.
-    const number = "\\d{1,3}(?:\\.\\d{1,6})?";
-    const query = (key: string, value: string) => ({
+    // `rsc` header) never show a preview and keep using the static page, and so
+    // do links with values the lab does not have.
+    const query = (key: SetupKey) => ({
       type: "query" as const,
       key,
-      value: `(?<${key}>${value})`,
+      value: `(?<${key}>${SETUP_PATTERNS[key]})`,
     });
     const setups = [
-      // Dates are written to one decimal at most; a valid date wins over e, o and p.
-      { has: [query("t", "-?\\d{1,3}(?:\\.\\d)?")], path: "t/:t" },
-      {
-        has: [query("e", number), query("o", number), query("p", number)],
-        path: "o/:e/:o/:p",
-      },
+      // A valid date wins over e, o and p.
+      { has: [query("t")], path: "t/:t" },
+      { has: [query("e"), query("o"), query("p")], path: "o/:e/:o/:p" },
     ];
     const missing = [{ type: "header" as const, key: "rsc" }];
     return {
@@ -81,6 +128,7 @@ const nextConfig: NextConfig = {
       ],
     });
     return [
+      { source: "/:path*", headers: securityHeaders },
       cached("/textures/space/:file*", 604800),
       cached("/decoders/basis/:file*", 604800),
       cached("/images/:file*", 86400),
