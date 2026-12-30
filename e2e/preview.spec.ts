@@ -157,6 +157,13 @@ test("a shared setup's own page cannot be asked for directly", async ({
     expect(response.status(), path).toBe(307);
     expect(response.headers().location, path).toBe(lab);
   }
-  // Spelled so that the redirect misses it, the address is still refused.
-  expect((await request.get("/lab/%73etup/o/abc/def/ghi")).status()).toBe(404);
+  // An encoded spelling misses the redirect, but it misses the page's route too,
+  // whether or not the lab knows the values.
+  for (const path of [
+    "/lab/%73etup/t/-21",
+    "/l%61b/setup/t/-21",
+    "/nl/lab/%73etup/o/0.05/24.5/270",
+    "/lab/%73etup/o/abc/def/ghi",
+  ])
+    expect((await request.get(path)).status(), path).toBe(404);
 });
