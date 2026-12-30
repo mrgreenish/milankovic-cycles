@@ -16,8 +16,8 @@ import { track } from "@vercel/analytics";
 import { fill, num } from "@/i18n/format";
 import { useUi } from "@/i18n/LocaleProvider";
 import type { Ui } from "@/i18n/ui";
-import { formatTemperatureDelta, iceCaption } from "@/lib/orbital/climate";
-import { formatSunlightDelta } from "@/lib/orbital/controls";
+import { iceCaption, temperatureCaption } from "@/lib/orbital/climate";
+import { formatSunlightDelta, sunlightTrend } from "@/lib/orbital/controls";
 import { seasonOfClosestApproach } from "@/lib/orbital/geometry";
 import { calculateSummerInsolation } from "@/lib/orbital/insolation";
 import {
@@ -34,6 +34,7 @@ import type {
 } from "@/lib/orbital/types";
 import { GLOBE_POSTER } from "./globePoster.generated";
 import { OrbitalPoster } from "./OrbitalPoster";
+import type { SceneFailure } from "./sceneFailure";
 import { touchLive, writeLive, type SceneLive } from "./sceneLive";
 import type { InsetRect } from "./space/ClimateInset";
 import { useMediaQuery } from "./useMediaQuery";
@@ -44,7 +45,11 @@ const SceneClient = dynamic(() => import("./SceneClient"), {
 });
 
 class SceneErrorBoundary extends Component<
-  { children: ReactNode; fallback: ReactNode; onFailure: () => void },
+  {
+    children: ReactNode;
+    fallback: ReactNode;
+    onFailure: (reason: SceneFailure) => void;
+  },
   { failed: boolean }
 > {
   state = { failed: false };
@@ -53,8 +58,8 @@ class SceneErrorBoundary extends Component<
     return { failed: true };
   }
 
-  componentDidCatch() {
-    this.props.onFailure();
+  componentDidCatch(error: Error) {
+    this.props.onFailure(error.name === "ChunkLoadError" ? "code" : "webgl");
   }
 
   render() {
@@ -224,7 +229,9 @@ function SunlightHud({
       <p className="scene-guide__value">
         <strong>{Math.round(reading.dailyMeanTopOfAtmosphereWm2)}</strong>
         <span>W/m²</span>
-        <em>{formatSunlightDelta(reading.deltaFromPresentWm2, ui)}</em>
+        <em data-trend={sunlightTrend(reading.deltaFromPresentWm2)}>
+          {formatSunlightDelta(reading.deltaFromPresentWm2, ui)}
+        </em>
       </p>
       <div className="scene-guide__track">
         <span className="scene-guide__today-marker" />
@@ -368,7 +375,7 @@ export function Stage({
     [hasGlobe, variant, box.width, box.height],
   );
   const [ready, setReady] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<SceneFailure | null>(null);
   const [motionPaused, setMotionPaused] = useState(false);
   // The sunlight map shows while a control moves. This keeps it on.
   const [sunlightPinned, setSunlightPinned] = useState(false);
@@ -407,11 +414,21 @@ export function Stage({
       decimal={ui.decimal}
     />
   );
-  const handleFailure = useCallback(() => {
-    setFailed(true);
-    track("webgl_fallback");
+  const handleFailure = useCallback((reason: SceneFailure) => {
+    setFailed(reason);
+    // A device that cannot draw the scene and a line that never delivered it
+    // look the same on the page, but call for different fixes.
+    if (reason === "webgl") track("webgl_fallback");
+    else track("scene_download_failed", { part: reason });
   }, []);
   const handleReady = useCallback(() => setReady(true), []);
+  // Maps that never arrived may still come once the connection is back.
+  useEffect(() => {
+    if (failed !== "maps") return;
+    const retry = () => setFailed(null);
+    window.addEventListener("online", retry);
+    return () => window.removeEventListener("online", retry);
+  }, [failed]);
 
   const move = (event: PointerEvent<HTMLDivElement>) => {
     const box = (pointerBounds.current ??=
@@ -529,7 +546,7 @@ export function Stage({
             style={{ height: inset.size }}
           />
           <p className="climate-globe__caption">
-            <strong>{formatTemperatureDelta(globe.deltaTempC, ui)}</strong>
+            <strong>{temperatureCaption(globe.deltaTempC, ui)}</strong>
             <span>{iceCaption(globe.iceShare, ui)}</span>
           </p>
         </div>
@@ -576,7 +593,7 @@ export function Stage({
           type="button"
           className="motion-button"
           aria-pressed={motionPaused || reducedMotion}
-          disabled={reducedMotion || failed}
+          disabled={reducedMotion || failed !== null}
           onClick={() => setMotionPaused((paused) => !paused)}
         >
           <span aria-hidden="true">

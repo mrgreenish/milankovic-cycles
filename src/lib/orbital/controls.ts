@@ -152,9 +152,14 @@ export function describeParameter(
   });
 }
 
+/** Which side of today's sunlight a value is on, at the precision it is shown with. */
+export function sunlightTrend(delta: number) {
+  if (Math.abs(delta) < 0.5) return "same";
+  return delta > 0 ? "more" : "less";
+}
+
 export function formatSunlightDelta(delta: number, ui: Pick<Ui, "sunlight"> = en) {
-  if (Math.abs(delta) < 0.5) return ui.sunlight.same;
-  return fill(delta > 0 ? ui.sunlight.more : ui.sunlight.less, {
+  return fill(ui.sunlight[sunlightTrend(delta)], {
     n: Math.abs(delta).toFixed(0),
   });
 }

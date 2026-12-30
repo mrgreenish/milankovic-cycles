@@ -5,7 +5,7 @@ import {
 } from "../src/lib/orbital/insolation";
 import { ORBITAL_CONTROLS, PARAMETER_KEYS } from "../src/lib/orbital/controls";
 import { ORBITAL_MILESTONES } from "../src/lib/orbital/milestones";
-import { labPath } from "../src/lib/orbital/query";
+import { labPath } from "../src/lib/orbital/labPath";
 import type { SceneFrame } from "../src/components/experience/space/SceneState";
 
 async function clearOfPinnedUI(page: Page, selector: string, tour: boolean) {
@@ -68,6 +68,8 @@ for (const viewport of [
       await clearOfPinnedUI(page, `#${chapter} h2`, true);
     }
     await page.goto("/lab");
+    // The dev server sends the lab hidden at first, and hidden sliders take no focus.
+    await expect(page.locator("#lab-eccentricity")).toBeVisible();
     for (const id of ["lab-eccentricity", "lab-obliquity", "lab-precession"]) {
       await page.locator(`#${id}`).focus();
       await page.locator(`#${id}`).press("ArrowRight");
@@ -75,6 +77,44 @@ for (const viewport of [
     }
   });
 }
+
+test("a link to the last chapter lands there on a phone", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 664 });
+  await page.goto("/#recap");
+  // The clock in the chapter above arrives later, and must not push this one away.
+  await expect(
+    page.locator("#together .timeline:not(.timeline--space)"),
+  ).toBeVisible({ timeout: 15000 });
+  await clearOfPinnedUI(page, "#recap h2", true);
+  await expect(page).toHaveURL(/#recap$/);
+});
+
+test("controls reached from below stay clear of the pinned scene", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 664 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/#axis-tilt");
+  await expect(page.locator("#axis-tilt h2")).toBeFocused();
+  const controls = page.locator("#axis-tilt :is(button, input, summary, a):visible");
+  const count = await controls.count();
+  expect(count).toBeGreaterThan(4);
+  for (let index = count - 1; index >= 0; index--) {
+    await controls.nth(index).focus();
+    await clearOfPinnedUI(page, "#axis-tilt :focus", true);
+  }
+});
+
+test("the chapter menu takes no keyboard focus while it is hidden", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  const menu = page.locator(".tour-progress__desktop a").first();
+  await expect(menu).toBeHidden();
+  await page.getByRole("link", { name: "Start the tour" }).click();
+  await expect(menu).toBeVisible();
+});
 
 test("the first Lab slider is visible without scrolling on mobile", async ({
   page,
@@ -456,8 +496,13 @@ test("temperature and ice follow the orbit, and a date shows the measured record
   const temperature = page.locator(".lab-result__temperature strong");
   const tilt = page.getByRole("slider", { name: "Axis tilt", exact: true });
   await expect(temperature).toHaveText("0.0 °C");
+  // The note takes the colour of its end of the sunlight scale.
+  const sunlight = page.locator(".lab-reading__note").first();
+  await expect(sunlight).toHaveCSS("color", "rgb(246, 240, 229)");
   // Less tilt, weaker summers: colder, with ice that would grow.
   await tilt.press("Home");
+  await expect(sunlight).toContainText("less than today");
+  await expect(sunlight).toHaveCSS("color", "rgb(133, 199, 242)");
   await expect(temperature).toHaveText(/^−\d\.\d °C$/);
   await expect(page.locator(".lab-climate__estimate")).toContainText(
     "If this orbit held for tens of thousands of years: ice sheets would grow",
@@ -465,6 +510,8 @@ test("temperature and ice follow the orbit, and a date shows the measured record
   // More tilt, stronger summers: a little warmer, a little ice lost.
   await tilt.press("End");
   await expect(temperature).toHaveText(/^\+0\.\d °C$/);
+  await expect(sunlight).toContainText("more than today");
+  await expect(sunlight).toHaveCSS("color", "rgb(240, 138, 75)");
   await expect(page.locator(".lab-climate__estimate")).toContainText("some of today’s ice would melt");
   // A past date reports the sea-floor record instead.
   await page.getByRole("button", { name: "Peak of the last ice age", exact: true }).click();
@@ -482,8 +529,24 @@ test("the climate globe shows ice and temperature beside the orbit", async ({
   });
   const globe = page.locator(".climate-globe");
   await expect(globe).toBeVisible();
-  await expect(globe).toContainText("−5.7 °C");
+  await expect(globe).toContainText("5.7 °C colder");
   await expect(globe).toContainText("ice at 94% of its peak");
+});
+
+test("the lab names the globe's temperature only where the scene has room for it", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 820, height: 1180 });
+  await page.goto("/lab?t=-21");
+  await expect(page.locator(".scene-viewport")).toHaveAttribute("data-ready", "true", {
+    timeout: 20_000,
+  });
+  const caption = page.locator(".climate-globe__caption");
+  await expect(caption).toBeAttached();
+  await expect(caption).toBeHidden();
+  await expect(page.locator(".lab-result__temperature")).toHaveText("−5.7 °C");
+  await page.setViewportSize({ width: 1366, height: 657 });
+  await expect(caption).toBeVisible();
 });
 
 test("the homepage clock takes the short route from the first scrub", async ({ page }, testInfo) => {

@@ -1,6 +1,6 @@
 import { clampParameter, type ParameterKey } from "./controls";
 import { PRESENT_PARAMETERS } from "./insolation";
-import { serializeLabQuery } from "./query";
+import { serializeLabQuery } from "./labPath";
 import { clampTime, iceIndexAt, orbitalStateAt } from "./timeline";
 import type { OrbitScale, OrbitalParameters } from "./types";
 

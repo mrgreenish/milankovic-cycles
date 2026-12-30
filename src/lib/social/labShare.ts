@@ -3,7 +3,8 @@ import type { Ui } from "@/i18n/ui";
 import { climateAt, describeClimate, iceCaption } from "@/lib/orbital/climate";
 import { formatSunlightDelta } from "@/lib/orbital/controls";
 import { calculateSummerInsolation } from "@/lib/orbital/insolation";
-import { LAB_BOUNDS, labPath, type ParsedLabQuery } from "@/lib/orbital/query";
+import { labPath } from "@/lib/orbital/labPath";
+import { LAB_BOUNDS, type ParsedLabQuery } from "@/lib/orbital/query";
 import {
   TIME_END_KYR,
   TIME_START_KYR,

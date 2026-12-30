@@ -8,8 +8,8 @@ const isDev = process.env.NODE_ENV === "development";
 // - Next.js puts small inline scripts in every page. Allowing those one by one
 //   needs a new code per request, and then no page could be cached.
 // - The texture decoder runs in a worker started from a blob, is WebAssembly
-//   and builds functions from strings. Without 'unsafe-eval' it hangs and the
-//   globe waits twelve seconds for its plain images.
+//   and builds functions from strings. Without 'unsafe-eval' it hangs and a
+//   large globe never gets its sharper maps.
 // - `next dev` reloads over a socket and loads the debug version of Vercel
 //   Analytics from Vercel's own host.
 const contentSecurityPolicy = [

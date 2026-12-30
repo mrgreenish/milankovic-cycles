@@ -11,6 +11,7 @@ import type {
   OrbitalVisualFocus,
 } from "@/lib/orbital/types";
 import type { Ui } from "@/i18n/ui";
+import type { SceneFailure } from "./sceneFailure";
 import type { SceneLive } from "./sceneLive";
 import { CameraRig } from "./space/CameraRig";
 import { ClimateInset, type InsetRect } from "./space/ClimateInset";
@@ -61,7 +62,7 @@ export type SceneClientProps = {
   reducedMotion: boolean;
   motionPaused?: boolean;
   onReady?: () => void;
-  onFailure?: () => void;
+  onFailure?: (reason: SceneFailure) => void;
 };
 
 function prepareRenderer({ gl }: RootState) {
@@ -103,10 +104,10 @@ function SceneContents({
   labels: Ui["scene"];
   live?: SceneLive;
   onAssetsReady: (ready: boolean) => void;
-  onFailure?: () => void;
+  onFailure?: (reason: SceneFailure) => void;
 }) {
   const quality = useGraphicsQuality();
-  const { textures, onLargeGlobe } = useSpaceTextures(quality, onFailure);
+  const { textures, requestMaps } = useSpaceTextures(quality, onFailure);
   const warm = useWarmScene(textures);
   useEffect(() => {
     if (warm) onAssetsReady(true);
@@ -127,7 +128,7 @@ function SceneContents({
       <DriftingDust />
       <EarthGeometryProvider>
         <MainSceneState>
-          <CameraRig live={live} onLargeGlobe={onLargeGlobe} />
+          <CameraRig live={live} onMapWidth={warm ? requestMaps : undefined} />
           {textures ? (
             // Mounted but not drawn until its shaders are ready.
             <group visible={warm}>

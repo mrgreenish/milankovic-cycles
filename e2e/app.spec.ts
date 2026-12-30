@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+import { SERIES_ECCENTRICITY } from "../src/lib/orbital/series.generated";
 
 const viewports = [
   { width: 320, height: 568 },
@@ -68,6 +69,33 @@ test("malformed Lab state resets safely and remains shareable", async ({
   // Once the state differs from the default, it is captured in the URL again.
   await tilt.press("ArrowUp");
   await expect(page).toHaveURL(/o=23\.45/);
+});
+
+/** How many of the page's own scripts hold the 800,000-year orbital record. */
+async function scriptsWithRecord(page: Page) {
+  // Its first number, the way it is written with or without a leading zero.
+  const mark = String(SERIES_ECCENTRICITY[0]).replace("0.", ".");
+  return page.evaluate(async (text) => {
+    const scripts = performance
+      .getEntriesByType("resource")
+      .map((entry) => entry.name)
+      .filter((name) => /\/_next\/static\/.*\.js/.test(name));
+    const sources = await Promise.all(
+      scripts.map((script) => fetch(script).then((response) => response.text())),
+    );
+    return sources.filter((source) => source.includes(text)).length;
+  }, mark);
+}
+
+test("only pages with a clock download the orbital record", async ({ page }) => {
+  await page.goto("/lab");
+  await expect(page.locator(".timeline")).toBeVisible({ timeout: 15000 });
+  expect(await scriptsWithRecord(page)).toBeGreaterThan(0);
+  for (const route of ["/about", "/learn", "/faq"]) {
+    await page.goto(route);
+    await expect(page.locator(".site-header")).toBeVisible();
+    expect(await scriptsWithRecord(page), route).toBe(0);
+  }
 });
 
 for (const route of ["/", "/lab", "/about", "/faq", "/sources"]) {

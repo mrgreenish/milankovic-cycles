@@ -32,15 +32,13 @@ import {
   ORBITAL_MILESTONES,
   matchingMilestone,
 } from "@/lib/orbital/milestones";
-import {
-  parseLabQuery,
-  labPath,
-  type ParsedLabQuery,
-} from "@/lib/orbital/query";
+import { labPath } from "@/lib/orbital/labPath";
+import { parseLabQuery, type ParsedLabQuery } from "@/lib/orbital/query";
 import {
   ORBITAL_CONTROLS,
   PARAMETER_KEYS,
   formatSunlightDelta,
+  sunlightTrend,
   sunlightAnnouncement,
   type ParameterKey,
 } from "@/lib/orbital/controls";
@@ -314,7 +312,10 @@ export function LabExperience() {
               <strong>{Math.round(reading.dailyMeanTopOfAtmosphereWm2)}</strong>
               <span>W/m²</span>
             </p>
-            <p className="lab-reading__note">
+            <p
+              className="lab-reading__note"
+              data-trend={sunlightTrend(reading.deltaFromPresentWm2)}
+            >
               {formatSunlightDelta(reading.deltaFromPresentWm2, ui)}{" "}
               <small>{ui.lab.j2000}</small>
             </p>

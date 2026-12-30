@@ -4,6 +4,8 @@ const textureRequest =
   /\/_next\/static\/media\/(?:day-|detail-|night-|clouds-|flow-noise\.)/;
 const noiseRequest = /\/flow-noise\.[\w-]+\.png$/;
 const highResDayRequest = /\/day-4096\.[\w-]+\.(?:ktx2|webp)$/;
+const sharperRequest = /\/(?:day|detail|night|clouds)-(?:2048|4096)\.[\w-]+\.(?:ktx2|webp)$/;
+const compressedRequest = /\/_next\/static\/media\/[^/]+\.ktx2$/;
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
@@ -29,7 +31,7 @@ test("all scene focuses render and share the unchanged orbital controls", async 
   await expect(viewport).toHaveAttribute("data-ready", "true", {
     timeout: 20000,
   });
-  await expect(canvas).toHaveAttribute("data-texture-tier", "day-2048");
+  await expect(canvas).toHaveAttribute("data-texture-tier", "day-1024");
   for (const [id, focus] of [
     ["lab-eccentricity", "shape"],
     ["lab-obliquity", "tilt"],
@@ -69,25 +71,70 @@ test("all scene focuses render and share the unchanged orbital controls", async 
   expect(errors).toEqual([]);
 });
 
-test("compressed texture failure uses local image fallback", async ({
-  page,
-}) => {
-  await page.route(/\/_next\/static\/media\/[^/]+\.ktx2$/, (route) => route.abort());
-  await page.goto("/lab");
+test("a small globe stays on the light maps", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const sharper: string[] = [];
+  page.on("request", (request) => {
+    if (sharperRequest.test(request.url())) sharper.push(request.url());
+  });
+  await page.goto("/");
   await expect(page.locator(".scene-viewport")).toHaveAttribute(
     "data-ready",
     "true",
     { timeout: 20000 },
   );
-  const fetchedFallback = await page.evaluate(() =>
-    performance
-      .getEntriesByType("resource")
-      .some((entry) => /\/day-2048\.[\w-]+\.webp$/.test(entry.name)),
+  await page.waitForTimeout(1500);
+  await expect(page.locator(".scene-viewport canvas")).toHaveAttribute(
+    "data-texture-tier",
+    "day-1024",
   );
-  expect(fetchedFallback).toBe(true);
+  expect(sharper).toEqual([]);
 });
 
-test("unrecoverable asset failure leaves a working poster and controls", async ({
+test("a large globe keeps its light maps when sharper ones cannot be fetched", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  let tries = 0;
+  const plain: string[] = [];
+  await page.route(compressedRequest, (route) => {
+    tries++;
+    return route.abort();
+  });
+  page.on("request", (request) => {
+    if (sharperRequest.test(request.url()) && request.url().endsWith(".webp"))
+      plain.push(request.url());
+  });
+  await page.goto("/");
+  // Three tries for each of the four maps.
+  await expect.poll(() => tries, { timeout: 25000 }).toBe(12);
+  await expect(page.locator(".scene-viewport")).toHaveAttribute("data-ready", "true");
+  await expect(page.locator(".scene-viewport canvas")).toHaveAttribute(
+    "data-texture-tier",
+    "day-1024",
+  );
+  // The larger plain files would only take longer on the same connection.
+  expect(plain).toEqual([]);
+});
+
+test("a compressed map that cannot be read is replaced by the plain image", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.route(compressedRequest, (route) =>
+    route.fulfill({ contentType: "image/ktx2", body: "not a texture" }),
+  );
+  const plain = page.waitForRequest(/\/day-2048\.[\w-]+\.webp$/);
+  await page.goto("/");
+  await plain;
+  await expect(page.locator(".scene-viewport canvas")).toHaveAttribute(
+    "data-texture-tier",
+    "day-2048",
+    { timeout: 20000 },
+  );
+});
+
+test("without its maps the scene leaves a working poster, until the connection returns", async ({
   page,
 }) => {
   await page.route(textureRequest, (route) => route.abort());
@@ -111,6 +158,14 @@ test("unrecoverable asset failure leaves a working poster and controls", async (
   await expect(
     page.getByRole("slider", { name: "Axis tilt", exact: true }),
   ).toHaveValue("23.45");
+
+  await page.unroute(textureRequest);
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await expect(page.locator(".scene-viewport")).toHaveAttribute(
+    "data-ready",
+    "true",
+    { timeout: 20000 },
+  );
 });
 
 test("the poster stays visible until the baseline textures have rendered", async ({
@@ -246,21 +301,21 @@ test("only a large globe requests the 4K day map", async ({ page }, testInfo) =>
 test("quality changes replace textures without retaining old GPU maps", async ({
   page,
 }) => {
-  await page.goto("/lab");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
   const canvas = page.locator("canvas");
   await expect(page.locator(".scene-viewport")).toHaveAttribute(
     "data-ready",
     "true",
     { timeout: 20000 },
   );
-  await page
-    .locator("#lab-obliquity")
-    .evaluate((element: HTMLElement) => element.focus({ preventScroll: true }));
   await page.evaluate(() => {
     window.__ORBITAL_SCENE_TEST__ = { time: 12, quality: "high" };
   });
   await expect(canvas).toHaveAttribute("data-quality", "high");
-  await expect(canvas).toHaveAttribute("data-texture-tier", "day-2048");
+  await expect(canvas).toHaveAttribute("data-texture-tier", "day-2048", {
+    timeout: 20000,
+  });
   await page.evaluate(() => {
     window.__ORBITAL_SCENE_TEST__ = { time: 12, quality: "low" };
   });
@@ -273,7 +328,7 @@ test("quality changes replace textures without retaining old GPU maps", async ({
   await expect(canvas).toHaveAttribute("data-quality", "low");
   // Changing an orbital parameter re-renders Canvas. Its DPR prop must preserve
   // the low tier instead of silently restoring the initial medium resolution.
-  await page.locator("#lab-obliquity").press("ArrowUp");
+  await page.locator("#tour-obliquityDeg").press("ArrowUp");
   await expect
     .poll(async () =>
       canvas.evaluate(
@@ -472,3 +527,45 @@ test("the sunlight map shows while a control moves and can be kept on", async ({
   await expect(keep).toHaveCount(0);
   await expect(viewport).toHaveAttribute("data-ready", "true");
 });
+
+for (const viewport of [
+  { width: 1366, height: 657 },
+  { width: 390, height: 664 },
+]) {
+  test(`labels in the wobble view keep clear of each other at ${viewport.width}×${viewport.height}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(viewport);
+    await page.goto("/#axis-direction");
+    await expect(page.locator(".scene-viewport")).toHaveAttribute(
+      "data-ready",
+      "true",
+      { timeout: 20000 },
+    );
+    // Where Earth, Autumn and Winter pass the mark for today's summer.
+    for (const angle of [72, 192, 288]) {
+      await page.locator("#tour-earthPerihelionLongitudeDeg").fill(String(angle));
+      await page.waitForTimeout(1400);
+      const labels = await page.locator(".space-label").evaluateAll((elements) =>
+        elements
+          .filter((element) => Number(getComputedStyle(element).opacity) > 0.15)
+          .map((element) => {
+            const { left, right, top, bottom } = element.getBoundingClientRect();
+            return { text: element.textContent, left, right, top, bottom };
+          }),
+      );
+      expect(labels.length).toBeGreaterThanOrEqual(3);
+      const covered = labels.flatMap((a, index) =>
+        labels
+          .slice(index + 1)
+          .filter(
+            (b) =>
+              Math.min(a.right, b.right) > Math.max(a.left, b.left) &&
+              Math.min(a.bottom, b.bottom) > Math.max(a.top, b.top),
+          )
+          .map((b) => `${a.text} and ${b.text} at ${angle}°`),
+      );
+      expect(covered).toEqual([]);
+    }
+  });
+}

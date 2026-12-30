@@ -63,9 +63,6 @@
 .story h2[tabindex="-1"]:focus {
   outline: none;
 }
-.site-header {
-  background: linear-gradient(180deg, rgba(7, 10, 18, 0.82), rgba(7, 10, 18, 0.5));
-}
 
 /* ---------- Stage ---------- */
 
@@ -266,9 +263,17 @@
 .scene-guide__value em {
   flex-basis: 100%;
   margin-top: 0.15rem;
-  color: var(--ice);
   font-size: 0.85rem;
   font-style: normal;
+}
+/* The two ends of the scale: blue for weaker sunlight, orange for stronger. */
+.scene-guide__value [data-trend="less"],
+.lab-reading__note[data-trend="less"] {
+  color: var(--ice);
+}
+.scene-guide__value [data-trend="more"],
+.lab-reading__note[data-trend="more"] {
+  color: var(--sun);
 }
 .scene-guide__track {
   position: relative;
@@ -493,8 +498,12 @@
   transition: opacity 300ms ease;
 }
 .tour-progress[data-hidden="true"] {
+  /* Hidden for the keyboard too, once it has faded. */
+  visibility: hidden;
   opacity: 0;
-  pointer-events: none;
+  transition:
+    opacity 300ms ease,
+    visibility 0s 300ms;
 }
 .tour-progress__mobile {
   display: none;
@@ -933,6 +942,15 @@ input[type="range"]::-moz-range-thumb {
 .timeline[data-variant="inline"] {
   margin: 0 0 1.4rem;
 }
+.timeline--space {
+  visibility: hidden;
+}
+@media (min-width: 981px) {
+  /* The clock is over the stage here, not in the chapter. */
+  .timeline--space {
+    display: none;
+  }
+}
 .timeline__bar {
   display: flex;
   flex-wrap: wrap;
@@ -1235,7 +1253,6 @@ input[type="range"]::-moz-range-thumb {
 }
 .lab-reading__note {
   margin: 0.2rem 0 0;
-  color: var(--ice);
   font-size: 0.82rem;
 }
 .lab-reading--temperature .lab-reading__note {
@@ -1429,7 +1446,7 @@ input[type="range"]::-moz-range-thumb {
   place-items: center;
   color: var(--muted);
 }
-.tour-content :is(input, button, summary, a),
+.story-content :is(input, button, summary, a),
 .lab-panel :is(input, button, summary, a),
 .faq-list details {
   scroll-margin-top: var(--reading-offset, 80px);
@@ -1693,6 +1710,10 @@ input[type="range"]::-moz-range-thumb {
     background: var(--bg);
     border-radius: 0 0 16px 16px;
   }
+  /* The scene is too low for it here, and the panel right below shows the same temperature. */
+  .stage--lab .climate-globe__caption {
+    display: none;
+  }
   .lab-result {
     top: calc(var(--header-height) + var(--lab-stage-height));
     min-height: 76px;
@@ -1742,9 +1763,6 @@ input[type="range"]::-moz-range-thumb {
   }
   .lab-result__details {
     grid-template-columns: 1fr;
-  }
-  .stage--lab .climate-globe__caption {
-    display: none;
   }
   .lab-actions {
     display: grid;
@@ -1813,6 +1831,13 @@ input[type="range"]::-moz-range-thumb {
   .sunlight-button {
     display: none;
   }
+  /* Room for "Temperature change" and its note on one line each, so the pinned panel stays low. */
+  .lab-result {
+    column-gap: 0.6rem;
+  }
+  .lab-reading + .lab-reading {
+    padding-left: 0.6rem;
+  }
 }
 @media (max-width: 560px) {
   .idea-toggle__live {
@@ -1824,6 +1849,12 @@ input[type="range"]::-moz-range-thumb {
      as for "125,000 years ago". */
   .timeline__now {
     flex-basis: 100%;
+  }
+}
+@media (max-width: 389px) {
+  /* Always room for two lines, so the page holds still when a reading wraps. */
+  .timeline__now span {
+    min-height: 2.6em;
   }
 }
 @media (max-width: 480px) {

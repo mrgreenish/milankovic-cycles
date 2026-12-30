@@ -9,6 +9,7 @@ import {
   describeClimate,
   equilibriumIce,
   formatTemperatureDelta,
+  temperatureCaption,
   iceFromTemperature,
   temperatureFromIce,
 } from "./climate";
@@ -82,6 +83,10 @@ describe("climate wording", () => {
     expect(formatTemperatureDelta(-3.14)).toBe("−3.1 °C");
     expect(formatTemperatureDelta(0.449)).toBe("+0.4 °C");
     expect(formatTemperatureDelta(0.01)).toBe("0.0 °C");
+    // Without a heading, "0.0 °C" would read as an actual temperature.
+    expect(temperatureCaption(-3.14)).toBe("3.1 °C colder");
+    expect(temperatureCaption(0.449)).toBe("0.4 °C warmer");
+    expect(temperatureCaption(-0.01)).toBe("0.0 °C change");
     expect(averageTemperatureC(-6.1)).toBe(8);
     expect(averageTemperatureC(0)).toBe(14);
   });

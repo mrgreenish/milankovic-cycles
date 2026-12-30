@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { LAB_BOUNDS, labPath, parseLabQuery } from "./query";
+import { labPath } from "./labPath";
+import { LAB_BOUNDS, parseLabQuery } from "./query";
 import { isSetupValue, type SetupKey } from "./setupPatterns";
 import { TIME_END_KYR, TIME_START_KYR } from "./timeline";
 

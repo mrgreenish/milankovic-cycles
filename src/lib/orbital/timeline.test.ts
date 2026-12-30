@@ -8,7 +8,8 @@ import {
 } from "./geometry";
 import { calculateSummerInsolation, PRESENT_PARAMETERS } from "./insolation";
 import { ORBITAL_MILESTONES, matchingMilestone } from "./milestones";
-import { labPath, parseLabQuery } from "./query";
+import { labPath } from "./labPath";
+import { parseLabQuery } from "./query";
 import { displayedTime, initialOrbitalState, orbitalReducer } from "./state";
 import {
   TIME_END_KYR,

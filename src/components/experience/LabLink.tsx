@@ -2,8 +2,8 @@
 import type { ReactNode } from "react";
 import { QuietLink } from "@/components/site/QuietLink";
 import { useLocalePath } from "@/i18n/LocaleProvider";
-import { labPath } from "@/lib/orbital/query";
-import { useOptionalExperience } from "./ExperienceProvider";
+import { labPath } from "@/lib/orbital/labPath";
+import { useOptionalExperience } from "./experienceContext";
 
 export function LabLink({
   children,

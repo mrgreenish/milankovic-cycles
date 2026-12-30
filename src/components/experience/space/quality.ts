@@ -91,21 +91,33 @@ export function assessQuality(
   };
 }
 
+export type MapWidth = 1024 | 2048 | 4096;
+
 /**
- * The quality tier sets the baseline map sizes. A large on-screen globe can
- * request the sharper 4K day map on a capable GPU.
+ * Every visit starts with this set, whatever the screen. It is a third of the
+ * size of the next one, so the scene shows early on a slow connection too.
  */
+export const LIGHT_MAPS: MapWidth = 1024;
+
+/**
+ * The maps a globe this many canvas pixels wide can show. The visible
+ * hemisphere spans half of a map, so 1024 is enough up to 512 pixels.
+ */
+export function mapWidthFor(globePixels: number): MapWidth {
+  if (globePixels >= 1024) return 4096;
+  return globePixels >= 512 ? 2048 : 1024;
+}
+
+/** Keeps the wanted maps within what the tier and the GPU can carry. Only the day map comes in 4K. */
 export function textureResolution(
   quality: GraphicsQuality,
   maxTextureSize: number,
-  full: boolean,
+  wanted: MapWidth,
 ) {
-  const detail = quality === "low" || maxTextureSize < 2048 ? 1024 : 2048;
-  const sharp =
-    (quality === "high" || quality === "balanced") &&
-    full &&
-    maxTextureSize >= 4096;
-  return { detail, day: sharp ? 4096 : detail } as const;
+  const tier = quality === "low" ? 1024 : quality === "medium" ? 2048 : 4096;
+  const gpu = maxTextureSize >= 4096 ? 4096 : maxTextureSize >= 2048 ? 2048 : 1024;
+  const day = Math.min(wanted, tier, gpu) as MapWidth;
+  return { day, detail: day === 4096 ? 2048 : day } as const;
 }
 
 export function animationDelta(seconds: number) {

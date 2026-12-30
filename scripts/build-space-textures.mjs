@@ -192,22 +192,26 @@ async function encode(name, data, width, linear = true, normal = false) {
     .clone()
     .webp({ quality: normal ? 100 : 88, lossless: normal, effort: 6 })
     .toFile(join(out, `${name}.webp`));
-  const target = join(out, `${name}.ktx2`);
-  const args = [
-    "-ktx2",
-    "-file",
-    input,
-    "-output_file",
-    target,
-    "-mipmap",
-    "-max_threads",
-    "4",
-  ];
-  if (linear) args.push("-linear");
-  if (normal) args.push("-uastc", "-uastc_level", "2", "-uastc_rdo_l", "2");
-  else args.push("-q", "180", "-comp_level", "1");
-  execFileSync(binary, args, { stdio: "pipe" });
-  for (const extension of ["ktx2", "webp"]) {
+  // The light set is plain images only: it is the first thing every visit
+  // loads, and it has to work before the decoder for the others has arrived.
+  const compressed = width > 1024;
+  if (compressed) {
+    const args = [
+      "-ktx2",
+      "-file",
+      input,
+      "-output_file",
+      join(out, `${name}.ktx2`),
+      "-mipmap",
+      "-max_threads",
+      "4",
+    ];
+    if (linear) args.push("-linear");
+    if (normal) args.push("-uastc", "-uastc_level", "2", "-uastc_rdo_l", "2");
+    else args.push("-q", "180", "-comp_level", "1");
+    execFileSync(binary, args, { stdio: "pipe" });
+  }
+  for (const extension of compressed ? ["ktx2", "webp"] : ["webp"]) {
     const file = `${name}.${extension}`;
     manifest.push({
       file,

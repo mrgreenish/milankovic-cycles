@@ -5,6 +5,8 @@ import {
   initialQuality,
   refreshInterval,
   textureResolution,
+  LIGHT_MAPS,
+  mapWidthFor,
   type QualityHistory,
 } from "./quality";
 
@@ -84,14 +86,27 @@ describe("adaptive graphics policy", () => {
     expect(refreshInterval(Array(60).fill(500))).toBe(50);
   });
 
-  it("picks texture sizes from the tier, never from the view", () => {
-    expect(textureResolution("high", 8192, false)).toEqual({ day: 2048, detail: 2048 });
-    expect(textureResolution("high", 8192, true)).toEqual({ day: 4096, detail: 2048 });
-    expect(textureResolution("balanced", 8192, true).day).toBe(4096);
-    expect(textureResolution("high", 2048, true).day).toBe(2048);
-    expect(textureResolution("medium", 8192, true).day).toBe(2048);
-    expect(textureResolution("low", 8192, true)).toEqual({ day: 1024, detail: 1024 });
-    expect(textureResolution("high", 1024, true)).toEqual({ day: 1024, detail: 1024 });
+  it("asks for wider maps only once the globe outgrows the ones in use", () => {
+    expect(mapWidthFor(312)).toBe(LIGHT_MAPS);
+    expect(mapWidthFor(511)).toBe(1024);
+    expect(mapWidthFor(512)).toBe(2048);
+    expect(mapWidthFor(1023)).toBe(2048);
+    expect(mapWidthFor(1024)).toBe(4096);
+  });
+
+  it("starts every device on the light maps", () => {
+    for (const quality of ["low", "medium", "balanced", "high"] as const)
+      expect(textureResolution(quality, 16384, LIGHT_MAPS)).toEqual({ day: 1024, detail: 1024 });
+  });
+
+  it("keeps the wanted maps within the tier and the GPU", () => {
+    expect(textureResolution("high", 8192, 2048)).toEqual({ day: 2048, detail: 2048 });
+    expect(textureResolution("high", 8192, 4096)).toEqual({ day: 4096, detail: 2048 });
+    expect(textureResolution("balanced", 8192, 4096).day).toBe(4096);
+    expect(textureResolution("high", 2048, 4096)).toEqual({ day: 2048, detail: 2048 });
+    expect(textureResolution("medium", 8192, 4096)).toEqual({ day: 2048, detail: 2048 });
+    expect(textureResolution("low", 8192, 4096)).toEqual({ day: 1024, detail: 1024 });
+    expect(textureResolution("high", 1024, 4096)).toEqual({ day: 1024, detail: 1024 });
   });
 
   it("clamps suspended-tab time without accelerating the animation", () => {

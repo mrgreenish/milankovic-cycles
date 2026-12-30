@@ -11,7 +11,7 @@ The shared Tour/Lab scene now renders a textured Earth and animated Sun. The UI,
 - Sun: animated granulation, darker active regions, limb darkening, a wide corona with streamers, and lightweight prominence ribbons.
 - Sky: about 90 bright stars in their real places, 2,600 invented faint ones and the Milky Way, all placed by `space/sky.ts`. The Milky Way never changes, so it is painted once into a 2048×366 texture; each frame only adds the finest detail. The sky stays as it is today when the clock runs; it does not follow the wobble of the axis.
 - The sunlight map fades out the aurora and the drifting dust, because it is a chart.
-- Local mipmapped KTX2 textures with WebP fallbacks. A per-renderer reference-counted cache shares maps, retains the current bundle during upgrades, and disposes replaced GPU resources. No third-party imagery requests occur in the browser.
+- Local textures: a light set of plain images first, then sharper mipmapped KTX2 maps with WebP fallbacks. A per-renderer reference-counted cache shares maps, retains the current bundle during upgrades, and disposes replaced GPU resources. No third-party imagery requests occur in the browser.
 - No full-screen postprocessing, shadow maps, volumetric raymarching, or new runtime dependencies. Panels over the scene use a dense colour instead of `backdrop-filter`, which would blur the canvas again for every frame. Animation updates shader uniforms and object transforms outside React rendering.
 
 `space/StageCanvas.tsx` replaces the `<Canvas>` of React Three Fiber. It registers only the three.js classes the scene uses, so the rest stays out of the bundle. A new JSX element in the scene, such as `<torusGeometry>`, must be added to its `extend` call. `space/useWarmScene.ts` uploads the maps one per frame and compiles the shaders in the background before the scene is shown.
@@ -20,18 +20,35 @@ Source credits, geographic limitations, and the reproducible texture pipeline ar
 
 ## Adaptive quality and resilience
 
-| Tier | Maximum DPR | Render cap | Surface maps | Decorative detail |
+| Tier | Maximum DPR | Render cap | Sharpest surface maps | Decorative detail |
 | --- | ---: | ---: | --- | --- |
 | Low | 1 | 30 fps | 1K | Fewer sphere segments and stars; no prominences, cloud shadow, terrain relief, aurora, Milky Way or dust |
 | Medium | 1.25 | 30 fps | 2K | Terrain relief, cloud shadow, aurora, one prominence |
-| Balanced | 1.5 | 30 fps | 2K; 4K day map only in close-up | Same picture as high |
-| High | 1.5 | 60 fps, 30 when idle | 2K; 4K day map only in close-up | More sphere segments, three prominences |
+| Balanced | 1.5 | 30 fps | 2K, with a 4K day map | Same picture as high |
+| High | 1.5 | 60 fps, 30 when idle | 2K, with a 4K day map | More sphere segments, three prominences |
+
+Every device first loads the 1K maps, 583 KB of plain images that need no decoder, and shows the scene with them. Sharper maps follow only when the globe is large enough to show the difference: 2K from 512 canvas pixels across and the 4K day map from 1,024. The visible half of the globe spans half of a map, so below 512 pixels a 1K map has a texel for every pixel. Phones, small laptops at normal density and the lab therefore stay on the light set.
 
 Desktop-class devices start at high and the rest at medium. Two-second sampling windows downgrade after sustained pressure and upgrade only after sustained headroom, with warm-up periods and limited upward probes. Resolution remains consistent when controls or views change. Rendering pauses when the canvas is offscreen or the document is hidden; animation deltas are clamped on resume.
 
-The existing poster stays visible until a textured frame has rendered. Reduced motion uses the poster. Unsupported WebGL, shader/context failure, or failure of both texture formats also leaves the poster and controls usable. Failure of an optional higher-resolution bundle retains the working textures.
+The existing poster stays visible until a textured frame has rendered. Reduced motion uses the poster. Unsupported WebGL, shader/context failure, or maps that never arrive also leave the poster and controls usable. Failure of a sharper bundle retains the working textures.
+
+`space/download.ts` fetches the maps. A slow file may take as long as it needs: only 20 seconds without a single byte, on any of the maps, counts as a failure. The same file is then asked for again, three times in all, and the loader waits while the browser is offline. The larger WebP copy replaces a KTX2 file only when that file arrived but cannot be decoded. If the first set still fails, the poster stays and the scene tries again when the browser reports that the connection is back. Analytics counts these as `scene_download_failed` (`part`: `maps` or `code`), apart from `webgl_fallback` for devices that cannot draw the scene.
 
 ## Production measurements
+
+### December 30, 2026: light maps first
+
+Both production builds, starting from commit `f277a99`, ran at the same time in Chrome behind a local proxy that hands out the bytes at a fixed rate with 150 ms delay. The time runs from the first request to the first textured frame. Before, a file that took more than 12 seconds was dropped and asked for again as the larger WebP copy.
+
+| Situation | Before | After |
+| --- | --- | --- |
+| Phone size, 1 Mbps | Scene given up after 31 s | 12.3 s |
+| 1440×820 at double density, 1.6 Mbps | 15.6 s | 8.7 s, sharper maps after 18 s |
+| Phone size, 0.4 Mbps | Not measured | 29 s |
+| Phone size, 1 Mbps, line dead from 8 to 30 s | Not measured | 36 s, without a reload |
+
+A globe that gets the sharper maps downloads the light set as well, about 0.5 MB more than before. Replacing the maps in the visible scene cost no frame longer than 17 ms on an Apple M1 Pro. Screen sizes were emulated; no physical phone was measured.
 
 ### December 23, 2026: before and after the realism update
 
