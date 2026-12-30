@@ -40,12 +40,12 @@ for (const path of ["/", "/lab?t=-21", "/about"]) {
       const violation = /^csp-violation (.*)/.exec(text);
       if (violation) blocked.push(violation[1]);
     });
-    const textures: string[] = [];
+    const plain: string[] = [];
     page.on("request", (request) => {
-      const name = /\/((?:day|detail|night|clouds)-\d+)\..*\.(\w+)$/.exec(
+      const name = /\/((?:day|detail|night|clouds)-2048)\..*\.webp$/.exec(
         request.url(),
       );
-      if (name) textures.push(name[2]);
+      if (name) plain.push(name[1]);
     });
     await page.addInitScript(() => {
       window.__ORBITAL_SCENE_TEST__ = { time: 12, quality: "medium" };
@@ -55,15 +55,25 @@ for (const path of ["/", "/lab?t=-21", "/about"]) {
         ),
       );
     });
+    // Wide enough for the title's globe to ask for the maps that need the decoder.
+    await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(path);
-    if (path !== "/about") {
+    if (path !== "/about")
       await expect(page.locator(".scene-viewport")).toHaveAttribute(
         "data-ready",
         "true",
         { timeout: 20000 },
       );
-      // A blocked decoder shows only as a late switch to the plain images.
-      expect(new Set(textures).size, textures.join()).toBe(1);
+    if (path === "/") {
+      // The first maps are plain images, so the scene shows without the decoder
+      // too. A blocked one shows only in the sharper maps: they never come into
+      // use, or arrive as plain images.
+      await expect(page.locator(".scene-viewport canvas")).toHaveAttribute(
+        "data-texture-tier",
+        "day-2048",
+        { timeout: 20000 },
+      );
+      expect(plain).toEqual([]);
     }
     expect(blocked).toEqual([]);
   });
